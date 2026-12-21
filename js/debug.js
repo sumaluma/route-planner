@@ -28,8 +28,8 @@
     ["timing-settings", "Route and timing", "In Settings, change Time at each stop and Start the day at.", "Arrival and finish times update."],
 
     ["navigate", "Working a stop", "Tap Navigate on the next stop (try each navigation app in Settings).", "The chosen maps app opens with the right address."],
-    ["call", "Working a stop", "Tap Call on a stop.", "Installed app: the phone offers to call. Inside Claude: a Call page opens in the browser and offers to call. If it doesn't, go back to Claude and tap Show steps: the number is copied."],
-    ["text", "Working a stop", "Tap Text on the next stop.", "Installed app: Messages opens with the On my way text and arrival time. Inside Claude: a Text page opens in the browser and opens Messages. If it doesn't, tap Show steps: the message is copied."],
+    ["call", "Working a stop", "Tap Call on a stop.", "Installed app: the iPhone asks \"Call (number)?\" right over the customer list, and no other page opens. Inside Claude (which blocks phone links): a Call page opens in the browser and the iPhone asks there."],
+    ["text", "Working a stop", "Tap Text on the next stop.", "Installed app: Messages opens with the On my way text and arrival time, and no other page opens. Inside Claude: a Text page opens in the browser, then Messages."],
     ["done", "Working a stop", "Mark the next stop done, then tap Undo.", "It turns gray with ✓ and the next stop moves up; Undo brings it back."],
     ["cant", "Working a stop", "Tap Can't complete this stop on the next stop, choose a reason.", "The stop shows a red ✕ with the reason and stops counting toward the route."],
     ["edit", "Working a stop", "Edit a stop and change its address.", "The pin moves to the new address."],

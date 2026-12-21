@@ -153,6 +153,10 @@
   const callHref = p => (P.inClaude && U.bridgeHref("call", p)) || U.telHref(p);
   const textHref = (p, body) => (P.inClaude && U.bridgeHref("text", p, body)) || U.smsHref(p, body);
   const viaBridge = b => /^https:/i.test(b.getAttribute("href") || "");
+  // Phone and text links open in place, so the iPhone shows its own "Call this number?" prompt over the list.
+  // (In a new window Safari first opens a blank tab.) Only the web page used inside Claude opens separately.
+  const newWin = href => (/^https?:/i.test(href || "") ? ' target="_blank" rel="noopener"' : "");
+  const onPhone = () => !!(window.matchMedia && matchMedia("(pointer: coarse)").matches);
   function phones(st) { return [st.mobile, st.phone].filter((v, i, a) => v && a.indexOf(v) === i); }
   function phoneBlock(st) {
     const nums = phones(st);
@@ -160,7 +164,7 @@
     return `<div class="phone">${nums.map((p, k) => {
       const tel = callHref(p);
       return `<span class="num">${esc(p)}${k ? ' <small>(other)</small>' : ""}</span>
-        ${tel ? `<a class="btn sm" href="${esc(tel)}" target="_blank" rel="noopener" data-act="call" data-v="${esc(p)}" data-name="${esc(st.client || st.last)}">${icon("phone")}Call</a>` : ""}
+        ${tel ? `<a class="btn sm" href="${esc(tel)}"${newWin(tel)} data-act="call" data-v="${esc(p)}" data-name="${esc(st.client || st.last)}">${icon("phone")}Call</a>` : ""}
         <button class="btn sm quiet" type="button" data-act="copy" data-v="${esc(p)}" data-msg="Number copied.">${icon("copy")}Copy</button>`;
     }).join("<br>")}</div>`;
   }
@@ -271,8 +275,8 @@
         ${st.address ? `<a class="addr" href="${esc(navTo(st.address))}" target="_blank" rel="noopener">${icon("pin")}${esc(st.address)}</a>` : `<p class="help">No address</p>`}
         <div class="next-actions">
           ${st.address ? `<a class="btn primary nav" href="${esc(navTo(st.address))}" target="_blank" rel="noopener">${icon("nav")}Navigate</a>` : ""}
-          ${tel ? `<a class="btn" href="${esc(tel)}" target="_blank" rel="noopener" data-act="call" data-v="${esc(phone)}" data-name="${esc(st.client || st.last)}">${icon("phone")}Call</a>` : ""}
-          ${sms ? `<a class="btn" href="${esc(sms)}" target="_blank" rel="noopener" data-act="sms" data-v="${esc(smsBody)}" data-phone="${esc(phone)}" data-name="${esc(st.client || st.last)}">${icon("msg")}Text</a>` : ""}
+          ${tel ? `<a class="btn" href="${esc(tel)}"${newWin(tel)} data-act="call" data-v="${esc(phone)}" data-name="${esc(st.client || st.last)}">${icon("phone")}Call</a>` : ""}
+          ${sms ? `<a class="btn" href="${esc(sms)}"${newWin(sms)} data-act="sms" data-v="${esc(smsBody)}" data-phone="${esc(phone)}" data-name="${esc(st.client || st.last)}">${icon("msg")}Text</a>` : ""}
           <button class="btn good" type="button" data-act="done" data-id="${esc(st.id)}">${icon("check")}Done</button>
         </div>
         <button class="linkbtn cant-link" type="button" data-act="fail" data-id="${esc(st.id)}">Can't complete this stop</button>
@@ -423,7 +427,7 @@
       ${st.address ? `<a class="addr" href="${esc(navTo(st.address))}" target="_blank" rel="noopener">${icon("pin")}${esc(st.address)}</a>` : ""}
       <div class="row">
         ${st.address ? `<a class="btn sm primary" href="${esc(navTo(st.address))}" target="_blank" rel="noopener">${icon("nav")}Navigate</a>` : ""}
-        ${tel ? `<a class="btn sm" href="${esc(tel)}" target="_blank" rel="noopener" data-act="call" data-v="${esc(phone)}" data-name="${esc(st.client || st.last)}">${icon("phone")}Call</a>` : ""}
+        ${tel ? `<a class="btn sm" href="${esc(tel)}"${newWin(tel)} data-act="call" data-v="${esc(phone)}" data-name="${esc(st.client || st.last)}">${icon("phone")}Call</a>` : ""}
         ${extra ? (Plan.canPick(st) ? `<button class="btn sm good" type="button" data-act="pick" data-id="${esc(st.id)}">Add to route</button>` : "")
           : st.done ? "" : `<button class="btn sm good" type="button" data-act="done" data-id="${esc(st.id)}">${icon("check")}Done</button>`}
         ${extra ? "" : `<button class="btn sm quiet" type="button" data-act="show-in-list" data-id="${esc(st.id)}">Details</button>`}
@@ -1206,6 +1210,7 @@
         return "follow";
       }
       if (P.inClaude) { e.preventDefault(); return openContact(b, "call"); }
+      if (onPhone()) return "follow";   // the phone's own prompt takes it from here
       copyText(b.dataset.v || "", `Number copied: ${b.dataset.v || ""}. If the call didn't start, open Phone and paste it.`); return "follow";
     },
     sms: (b, e) => {
@@ -1215,6 +1220,7 @@
         return "follow";
       }
       if (P.inClaude) { e.preventDefault(); return openContact(b, "sms"); }
+      if (onPhone()) return "follow";
       copyText(b.dataset.v || "", `Message copied. If Messages didn't open, text ${b.dataset.phone || "the customer"} and paste it.`); return "follow";
     },
     // The panel's own Call / Open Messages link: let it open; count tries for the debug report.

@@ -1,4 +1,4 @@
-# Debug checklist: Install Route Planner v14.4 (Dec 21, 2026)
+# Debug checklist: Install Route Planner v14.5 (Dec 21, 2026)
 
 The same list is built into the app: open the route sheet, scroll to the bottom and tap **Debug checklist** (or Settings, Debug checklist).
 In the app, mark each item Pass, Fail or Skip, add a note, then tap **Copy report** and paste the report to Claude with the changes you want.
@@ -87,11 +87,11 @@ On paper: mark each box `[x]` pass, `[!]` fail (and say what happened), or `[-]`
   Note: 
 
 - [ ] **Tap Call on a stop.**  
-  Should: Installed app: the phone offers to call. Inside Claude: a Call page opens in the browser and offers to call. If it doesn't, go back to Claude and tap Show steps: the number is copied.  
+  Should: Installed app: the iPhone asks "Call (number)?" right over the customer list, and no other page opens. Inside Claude (which blocks phone links): a Call page opens in the browser and the iPhone asks there.  
   Note: 
 
 - [ ] **Tap Text on the next stop.**  
-  Should: Installed app: Messages opens with the On my way text and arrival time. Inside Claude: a Text page opens in the browser and opens Messages. If it doesn't, tap Show steps: the message is copied.  
+  Should: Installed app: Messages opens with the On my way text and arrival time, and no other page opens. Inside Claude: a Text page opens in the browser, then Messages.  
   Note: 
 
 - [ ] **Mark the next stop done, then tap Undo.**  

@@ -295,15 +295,19 @@ const expect = (c, m) => { if (!c) throw new Error(m || 'expectation failed'); }
   await step('Call is a direct phone link in the installed app', async () => {
     const r = await page.evaluate(() => {
       if (RP.app.state.dialog) document.querySelector('#dialog .dlg-close').click();
+      document.getElementById('toastMsg').textContent = '';
       const a = document.querySelector('[data-act=call]');
       if (!a) return { none: true };
       let prevented = null;
       const spy = e => { prevented = e.defaultPrevented; e.preventDefault(); };
       document.addEventListener('click', spy); a.click(); document.removeEventListener('click', spy);
-      return { href: a.getAttribute('href'), prevented, dialog: !!RP.app.state.dialog };
+      const sms = document.querySelector('[data-act=sms]');
+      return { href: a.getAttribute('href'), target: a.getAttribute('target'), smsTarget: sms && sms.getAttribute('target'), prevented, dialog: !!RP.app.state.dialog, toast: document.getElementById('toastMsg').textContent };
     });
     expect(!r.none, 'no Call button');
     expect(/^tel:\+1\d{10}/.test(r.href), r.href);
+    expect(!r.target && !r.smsTarget, 'phone/text links open a new window: ' + r.target + ' ' + r.smsTarget);
+    expect(!/copied/i.test(r.toast), 'extra message over the call prompt: ' + r.toast);
     expect(r.prevented === false, 'call link was blocked');
     expect(!r.dialog, 'panel opened in the installed app');
   });
