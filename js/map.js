@@ -158,7 +158,7 @@
     return L.divIcon({ className: "pin-wrap", html, iconSize: [22, 22], iconAnchor: [11 - shift, 11] });
   }
 
-  // draw({stops, extras, nextIdx, selId, ok: Set, pickable: fn})
+  // draw({stops, extras, nextIdx, selId, ok: Set, pickable: fn, moving, check: Map id -> "warn"|"bad"})
   let last = null;
   M.draw = d => {
     if (!map) return;
@@ -186,7 +186,7 @@
       const text = s.failed ? "✕" : s.done ? "✓" : String(o.i + 1);
       const moving = s.id === d.moving;
       const m = L.marker([s.lat, s.lng], {
-        icon: pinIcon(kind + (moving ? " moving" : ""), text, s.last, s.id === d.selId, o.i === d.nextIdx, moving ? 0 : shiftFor(s.lat, s.lng)),
+        icon: pinIcon(kind + (moving ? " moving" : "") + (d.check && d.check.get(s.id) ? " check " + d.check.get(s.id) : ""), text, s.last, s.id === d.selId, o.i === d.nextIdx, moving ? 0 : shiftFor(s.lat, s.lng)),
         zIndexOffset: moving ? 3000 : s.id === d.selId ? 2000 : o.i === d.nextIdx ? 1000 : s.done ? -500 : 0,
         keyboard: true, title: `Stop ${o.i + 1}: ${s.last}`, riseOnHover: true, draggable: moving, autoPan: true
       });

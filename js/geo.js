@@ -66,8 +66,8 @@
     if (!st || st.geo === "street" || st.geo === "manual") return false;
     const g = G.gridLocate(st.address);
     if (!g) return false;
-    if (g.lng != null) { st.lat = g.lat; st.lng = g.lng; st.geo = "grid"; return true; }
-    if (U.validLatLng(g.lat, st.lng)) { st.lat = g.lat; st.geo = "grid-lat"; return true; }
+    if (g.lng != null) { st.lat = g.lat; st.lng = g.lng; st.geo = "grid"; st.geoWarn = ""; return true; }
+    if (U.validLatLng(g.lat, st.lng)) { st.lat = g.lat; st.geo = "grid-lat"; st.geoWarn = ""; return true; }
     return false;
   };
 
@@ -194,12 +194,10 @@
     const idx = await G.addrIndex();
     if (!idx || !idx.tiles) return false;
     const anchors = [];
-    if (pa.zip && idx.zips && idx.zips[pa.zip]) anchors.push(idx.zips[pa.zip]);
-    const mi = await G.mapIndex();
-    if (mi && pa.city) {
-      const hit = (mi.places || []).find(p => placeKey(p[0]) === placeKey(pa.city));
-      if (hit) anchors.push([hit[1], hit[2]]);
-    }
+    const zipC = pa.zip && idx.zips && idx.zips[pa.zip];
+    if (zipC) anchors.push(zipC);
+    const townC = await townCenter(pa.city);
+    if (townC) anchors.push(townC);
     if (U.validLatLng(st.lat, st.lng)) anchors.push([st.lat, st.lng]);
     if (centroid) anchors.push(centroid);
     if (!anchors.length) return false;
@@ -218,7 +216,30 @@
     // A street whose type or direction doesn't match, or one far from every clue, isn't trusted.
     if (!m || m.pen >= 3 || m.dist > 25) return false;
     st.lat = +m.lat.toFixed(5); st.lng = +m.lng.toFixed(5); st.geo = "street";
+    // How sure the match is: outside the ZIP or far from the town, a different Ave/St or N/S, or a house
+    // number past the ends of the street's known numbers. Shown as a doubt on the stop (Plan.issues).
+    const away = c => (c ? Math.hypot((m.lng - c[1]) * 111 * Math.cos(c[0] * Math.PI / 180), (m.lat - c[0]) * 111) : 0);
+    st.geoWarn = zipC && away(zipC) > ZIP_KM ? "zip" : !zipC && townC && away(townC) > TOWN_KM ? "town"
+      : m.pen >= 0.5 ? "street" : m.miss > 0 ? "house" : "";
     return true;
+  };
+  const ZIP_KM = 10, TOWN_KM = 15;
+  async function townCenter(city) {
+    if (!city) return null;
+    const mi = await G.mapIndex();
+    const hit = mi && (mi.places || []).find(p => placeKey(p[0]) === placeKey(city));
+    return hit ? [hit[1], hit[2]] : null;
+  }
+  // For a pin placed some other way (web lookup, estimate): is it in the address's ZIP, or near its town?
+  G.placeWarn = async st => {
+    const pa = G.parseAddress(st.address);
+    if (!pa || !U.validLatLng(st.lat, st.lng)) return "";
+    const idx = await G.addrIndex();
+    const zipC = pa.zip && idx && idx.zips && idx.zips[pa.zip];
+    const away = c => Math.hypot((st.lng - c[1]) * 111 * Math.cos(c[0] * Math.PI / 180), (st.lat - c[0]) * 111);
+    if (zipC) return away(zipC) > ZIP_KM ? "zip" : "";
+    const townC = await townCenter(pa.city);
+    return townC && away(townC) > TOWN_KM ? "town" : "";
   };
 
   // ---------- Web lookup (standalone only; OpenStreetMap Nominatim, one request a second) ----------

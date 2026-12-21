@@ -133,6 +133,76 @@
   L.isSched = v => /^scheduled\b/i.test(U.str(v));
   L.jobSched = j => { const v = U.str(j && j.status); return !v ? "unknown" : L.isSched(v) ? "yes" : "no"; };
   L.canPick = st => { const jobs = (st && st.jobs) || []; return !jobs.length || jobs.some(j => L.jobSched(j) !== "no"); };
+  // ---------- Is the app sure about this job? ----------
+  // Every doubt about a stop: { code, field, level, text, key }. level "bad" has to be fixed; "warn" can be
+  // confirmed with Looks right. key holds the value the doubt is about, so a confirmation only covers that
+  // value: change the address and its doubts come back. o.locating: still being looked up; o.far: the pin
+  // is far from the rest of the route; o.all: include doubts already confirmed.
+  const MISREAD = /[|{}\[\]<>@^~_=\\]|\?/;
+  L.issues = (st, o = {}) => {
+    const out = [];
+    if (!st) return out;
+    const add = (code, field, level, text, val) => out.push({ code, field, level, text, key: code + "|" + (val == null ? "" : String(val)) });
+    // Customer
+    const name = U.str(st.last);
+    if (!name) add("name", "last", "bad", "No customer name.", "");
+    else if (/\d/.test(name) || MISREAD.test(name) || name.length < 2) add("name-odd", "last", "warn", `The name "${name}" may be misread.`, name);
+    // Time window
+    const s = st.start, e = st.end, win = `${s}-${e}`;
+    if (s == null && e == null) add("win-none", "window", "warn", "No time window.", win);
+    else if (s == null || e == null) add("win-half", "window", "warn", `The window has no ${s == null ? "start" : "end"} time.`, win);
+    else if (e <= s) add("win-order", "window", "bad", `The window ends (${U.fmt(e)}) before it starts (${U.fmt(s)}).`, win);
+    else if (s < 6 * 60 || e > 21 * 60) add("win-odd", "window", "warn", `The window ${U.fmt(s)}–${U.fmt(e)} is outside normal hours. It may be misread.`, win);
+    // Address
+    const a = U.str(st.address);
+    if (!a) add("addr-none", "address", "bad", "No address.", "");
+    else {
+      const parts = a.split(",").map(x => x.trim()).filter(Boolean);
+      const zips = a.match(/\b\d{5}\b/g) || [], zip = zips[zips.length - 1] || "";
+      if (!/^\d/.test(parts[0])) add("addr-house", "address", "bad", "The address has no house number.", a);
+      else if (/^\d*[OoIlSB|]\d/.test(parts[0])) add("addr-num", "address", "warn", "The house number has a letter in it. It may be misread.", a);
+      if (parts.length < 2 && !zip) add("addr-town", "address", "warn", "The address has no town or ZIP.", a);
+      else if (zip && !/^3[234]\d{3}$/.test(zip)) add("addr-zip", "address", "warn", `ZIP ${zip} isn't a Florida ZIP. It may be misread.`, a);
+      if (MISREAD.test(a)) add("addr-odd", "address", "warn", "The address has odd characters in it. It may be misread.", a);
+      if (st.addressCut) add("addr-cut", "address", "warn", "The unit or apartment number was cut off. Check it in your job app.", a);
+      if (st.checkAddr) add("addr-text", "address", "bad", "The address doesn't match the text you pasted.", a);
+      // Where the pin landed
+      if (!o.locating) {
+        const placed = U.validLatLng(st.lat, st.lng), ll = placed ? `${a}@${st.lat},${st.lng}` : a;
+        if (!placed) add("pin-none", "pin", "bad", "Not on the map. Fix the address, or place the pin yourself.", ll);
+        else if (o.far) add("pin-far", "pin", "bad", "The pin is far from the rest of the route. The address may be wrong.", ll);
+        else if (st.geo !== "manual") {
+          if (st.geoWarn === "zip") add("pin-zip", "pin", "warn", `The street was found, but not in ZIP ${zip || "given"}. The pin may be on a street with the same name somewhere else.`, ll);
+          else if (st.geoWarn === "town") add("pin-town", "pin", "warn", "The street was found, but not near the town in the address. The pin may be on a street with the same name somewhere else.", ll);
+          else if (st.geoWarn === "street") add("pin-street", "pin", "warn", "The closest match is a street with a different type or direction (Ave/St, N/S). The pin may be on the wrong street.", ll);
+          else if (st.geoWarn === "house") add("pin-house", "pin", "warn", "The house number isn't in the street data, so the pin may be a block or two off.", ll);
+          else if (st.geo === "grid-lat") add("pin-rough", "pin", "warn", "The pin is only roughly placed.", ll);
+          else if (st.geo === "est") add("pin-est", "pin", "warn", "The pin is an estimate, not an exact match.", ll);
+        }
+      }
+    }
+    // Phone
+    const ph = U.str(st.mobile || st.phone);
+    if (!ph) add("phone-none", "phone", "warn", "No phone number.", "");
+    else {
+      const main = ph.replace(/\s*(?:ext\.?|x|#)\s*\d+\s*$/i, "");
+      const d = main.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+      if (d.length !== 10 || /[a-z]/i.test(main)) add("phone-bad", "phone", "bad", `The phone number ${ph} looks incomplete or misread.`, ph);
+      if (st.checkPhone) add("phone-text", "phone", "warn", "The phone number doesn't match the text you pasted.", ph);
+    }
+    // Jobs
+    const jobs = st.jobs || [];
+    const types = jobs.map(j => U.str(j.type)).filter(t => t && t !== "Job");
+    if (!types.length) add("job-type", "job", "warn", "No job type.", jobs.map(j => j.type).join("+"));
+    const unread = jobs.filter(j => L.jobSched(j) === "unknown");
+    if (unread.length) add("job-status", "status", "warn", jobs.length > 1 ? `Status wasn't read for ${unread.map(j => j.type || "a job").join(", ")}.` : "The job status wasn't read.", jobs.map(j => j.status).join("+"));
+    const stores = jobs.map(j => U.str(j.store)).filter(Boolean);
+    if (stores.some(v => !/^\d{2,6}$/.test(v))) add("job-store", "store", "warn", `Store number ${stores.find(v => !/^\d{2,6}$/.test(v))} may be misread.`, stores.join("+"));
+    if (o.all) return out;
+    const ok = new Set(st.ok || []);
+    return out.filter(i => i.level === "bad" || !ok.has(i.key));
+  };
+
   // A stop has a haul-away if any of its jobs does; "no" only when every job says no.
   L.haulOf = st => {
     const v = (st.jobs || []).map(j => j.haulaway);

@@ -147,6 +147,56 @@ t("a job split across two screenshots stays one job", () => {
   const d = X.readText(twoShots);
   assert.deepEqual(d.jobs.map(j => j.last_name), ["Rivera", "Okafor", "Tanaka"]);
 });
+t("job checks: a clean job has no doubts", () => {
+  const st = { last: "Rivera", start: 480, end: 720, address: "600 2nd Ave NE, St. Petersburg, FL 33701", phone: "(727) 555-0141", lat: 27.77, lng: -82.63, geo: "street", geoWarn: "",
+    jobs: [{ type: "Dishwasher", status: "Scheduled", store: "1190" }] };
+  assert.deepEqual(L.issues(st).map(i => i.code), []);
+});
+t("job checks: every field is looked at", () => {
+  const codes = st => L.issues(st).map(i => i.code).sort().join(",");
+  const base = () => ({ last: "Rivera", start: 480, end: 720, address: "600 2nd Ave NE, St. Petersburg, FL 33701", phone: "(727) 555-0141", lat: 27.77, lng: -82.63, geo: "street",
+    jobs: [{ type: "Dishwasher", status: "Scheduled", store: "1190" }] });
+  const w = f => { const s = base(); f(s); return codes(s); };
+  assert.equal(w(s => { s.last = ""; }), "name");
+  assert.equal(w(s => { s.last = "R1vera"; }), "name-odd");
+  assert.equal(w(s => { s.start = s.end = null; }), "win-none");
+  assert.equal(w(s => { s.end = null; }), "win-half");
+  assert.equal(w(s => { s.start = 720; s.end = 480; }), "win-order");
+  assert.equal(w(s => { s.start = 240; s.end = 480; }), "win-odd");
+  assert.equal(w(s => { s.address = ""; }), "addr-none");
+  assert.equal(w(s => { s.address = "Second Ave NE, St. Petersburg, FL 33701"; }), "addr-house");
+  assert.equal(w(s => { s.address = "6O0 2nd Ave NE, St. Petersburg, FL 33701"; }), "addr-num");
+  assert.equal(w(s => { s.address = "600 2nd Ave NE"; }), "addr-town");
+  assert.equal(w(s => { s.address = "600 2nd Ave NE, St. Petersburg, FL 83701"; }), "addr-zip");
+  assert.equal(w(s => { s.address = "600 2nd Ave N|E, St. Petersburg, FL 33701"; }), "addr-odd");
+  assert.equal(w(s => { s.addressCut = true; }), "addr-cut");
+  assert.equal(w(s => { s.lat = s.lng = null; }), "pin-none");
+  assert.equal(codes(Object.assign(base(), { lat: null, lng: null })) && L.issues(Object.assign(base(), { lat: null, lng: null }), { locating: true }).length, 0, "no pin doubt while still looking");
+  assert.equal(L.issues(base(), { far: true }).map(i => i.code).join(), "pin-far");
+  for (const [g, code] of [["zip", "pin-zip"], ["town", "pin-town"], ["street", "pin-street"], ["house", "pin-house"]]) assert.equal(w(s => { s.geoWarn = g; }), code);
+  assert.equal(w(s => { s.geo = "est"; }), "pin-est");
+  assert.equal(w(s => { s.geo = "manual"; s.geoWarn = "zip"; }), "", "a pin you placed is trusted");
+  assert.equal(w(s => { s.phone = ""; }), "phone-none");
+  assert.equal(w(s => { s.phone = "(727) 555-014"; }), "phone-bad");
+  assert.equal(w(s => { s.phone = "(727) 555-0141 x12"; }), "", "extension is fine");
+  assert.equal(w(s => { s.phone = "1-727-555-0141"; }), "", "leading 1 is fine");
+  assert.equal(w(s => { s.jobs[0].type = ""; }), "job-type");
+  assert.equal(w(s => { s.jobs[0].status = ""; }), "job-status");
+  assert.equal(w(s => { s.jobs[0].store = "11S0"; }), "job-store");
+});
+t("job checks: Looks right covers only the value it was about", () => {
+  const st = { last: "Rivera", start: 480, end: 720, address: "600 2nd Ave NE, St. Petersburg, FL 33701", lat: 27.77, lng: -82.63, geo: "street", geoWarn: "house",
+    jobs: [{ type: "Dishwasher", status: "Scheduled", store: "1190" }] };
+  const before = L.issues(st);
+  assert.deepEqual(before.map(i => i.code).sort(), ["phone-none", "pin-house"]);
+  st.ok = before.map(i => i.key);
+  assert.equal(L.issues(st).length, 0);
+  assert.equal(L.issues(st, { all: true }).length, 2);
+  st.lat = 27.78;   // pin moved by a new lookup: the pin doubt comes back, the phone one doesn't
+  assert.deepEqual(L.issues(st).map(i => i.code), ["pin-house"]);
+  st.ok = []; st.end = 480; st.start = 720;
+  assert.ok(L.issues(Object.assign({}, st, { ok: L.issues(st, { all: true }).map(i => i.key) })).some(i => i.code === "win-order"), "a must-fix doubt can't be confirmed away");
+});
 t("expectedCount", () => { assert.equal(X.expectedCount({ project_count: null }, "8 PROJECTS\n..."), 8); });
 
 console.log(`${n - failed}/${n} passed`);

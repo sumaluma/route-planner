@@ -25,6 +25,16 @@ The standalone app has to be served from an `https://` address. Any static host 
 
 Then on the iPhone: open the address in **Safari**, tap **Share**, **Add to Home Screen**, **Add**. Open it from the new icon once while online so it saves itself for offline use.
 
+### Jobs to check
+
+After a route is built, every job is checked field by field: name, time window, address, where its pin landed, phone, job type, status and store number. Anything the app isn't sure about (a ZIP that isn't in Florida, a house number with a letter in it, a pin outside the address's ZIP or a block or two off, a window that ends before it starts, a short phone number, a status that wasn't read...) marks the job **Check**: on the stop, with a **!** on its map pin, and in a **jobs to check** card at the top of the sheet.
+
+- **Edit job** opens the job with the doubtful fields marked and the reason under each. The form has every field, including Status and Store #. Saving it counts as checking what it showed.
+- **Move pin** / **Place on map** puts the pin where the house really is.
+- **Looks right** confirms the doubts when the details are correct. Must-fix problems (no address, not on the map, a window that ends before it starts, an incomplete phone number) can't be confirmed away.
+
+A confirmation only covers the value it was about: if that detail changes later (a new address, a pin moved by a new lookup), it's checked again. Done stops and the example route aren't checked.
+
 ### Live location
 
 The location button above **Fit** turns on a blue arrow that moves with you (installed app only). The iPhone asks for Location, then for Motion & Orientation (the compass). The arrow points along the GPS course while you drive, keeps that direction for 30 seconds when you stop at a light, then follows the compass. Without the compass it shows the way you last moved, and a dot when that's too old. The arrow turns gray after a minute with no GPS fix.
@@ -110,6 +120,7 @@ node tests/e2e/claude.js                    # inside-Claude mode with a stand-in
 node tests/e2e/sw.js                        # offline: reload with no connection
 node tests/e2e/contact.js                   # the Call / Text hand-off page
 node tests/e2e/location.js                  # live location arrow, with faked GPS and compass
+node tests/e2e/checks.js                    # jobs the app isn't sure about: flags, Edit job, Looks right
 node tests/e2e/ocr-layouts.js [--show]      # screenshots of 7 card designs read on the phone, one job each
 node tests/e2e/live.js                      # the hosted copy on GitHub Pages (run after flow.js)
 ```

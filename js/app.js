@@ -117,9 +117,39 @@
     bug: '<rect x="8" y="6" width="8" height="14" rx="4"/><path d="M19 7l-3 2M5 7l3 2M19 19l-3-2M5 19l3-2M20 13h-4M4 13h4M10 4l1 2M14 4l-1 2"/>',
     image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>',
     pin: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
-    minus: '<path d="M5 12h14"/>'
+    minus: '<path d="M5 12h14"/>',
+    alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>'
   };
   const icon = (n, cls) => `<svg class="ic ${cls || ""}" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+
+  // ---------- Is the app sure about a job? (the checks are in Plan.issues) ----------
+  let farNow = new Set();   // stops whose pin is far from the rest of the route, from the last render
+  const locatingNow = st => !!state.locating[st.id] || (!U.validLatLng(st.lat, st.lng) && !!st.address && !geoTried.has(st.id));
+  const checked = st => !!st && !state.example && !st.done && state.route.stops.includes(st);
+  const issuesFor = (st, all) => (checked(st) ? Plan.issues(st, { locating: locatingNow(st), far: farNow.has(st), all }) : []);
+  const FIELD_NAMES = { last: "Name", window: "Window", address: "Address", pin: "Map pin", phone: "Phone", job: "Job type", status: "Status", store: "Store" };
+  function checkBox(st) {
+    const list = issuesFor(st);
+    if (!list.length) return "";
+    const bad = list.some(i => i.level === "bad"), pin = list.some(i => i.field === "pin");
+    const unplaced = list.some(i => i.code === "pin-none");
+    return `<div class="checkjob${bad ? " bad" : ""}" role="note" data-check="${esc(st.id)}">
+      <div class="cj-head">${icon("alert")}<b>Check this job</b></div>
+      <ul>${list.map(i => `<li class="${i.level}"><b>${esc(FIELD_NAMES[i.field] || i.field)}:</b> ${esc(i.text)}</li>`).join("")}</ul>
+      <div class="row">
+        <button class="btn sm primary" type="button" data-act="edit" data-id="${esc(st.id)}">${icon("edit")}Edit job</button>
+        ${pin ? `<button class="btn sm" type="button" data-act="move-pin" data-id="${esc(st.id)}">${unplaced ? "Place on map" : "Move pin"}</button>` : ""}
+        ${unplaced ? `<button class="btn sm quiet" type="button" data-act="find" data-id="${esc(st.id)}">Find again</button>` : ""}
+        ${bad ? "" : `<button class="btn sm quiet" type="button" data-act="looks-right" data-id="${esc(st.id)}">${icon("check")}Looks right</button>`}
+      </div>
+    </div>`;
+  }
+  // Confirm the doubts you've looked at. Kept keys are trimmed to doubts that still apply.
+  function confirmIssues(st, keys) {
+    const now = new Set(issuesFor(st, true).map(i => i.key));
+    st.ok = [...new Set((st.ok || []).concat(keys))].filter(k => now.has(k));
+    if (!st.ok.length) delete st.ok;
+  }
 
   function chipsFor(st, opts = {}) {
     const out = [];
@@ -135,10 +165,12 @@
     if (h === true) out.push(`<span class="chip haul">Haul away</span>`);
     else if (h === false && opts.full) out.push(`<span class="chip">No haul away</span>`);
     if (otherDay(st) && opts.full) out.push(`<span class="chip warn">${esc(st.day)} job · call first</span>`);
-    if (st.checkAddr) out.push(`<span class="chip bad">Address doesn't match the pasted text</span>`);
-    if (st.checkPhone && opts.full) out.push(`<span class="chip warn">Phone doesn't match the pasted text</span>`);
-    if (st.addressCut) out.push(`<span class="chip warn">Unit # cut off · check app</span>`);
-    if (!U.validLatLng(st.lat, st.lng)) out.push(`<span class="chip">${state.locating[st.id] ? "Finding address…" : "Not on map"}</span>`);
+    // For stops on today's route these are listed in the Check this job box instead.
+    const boxed = checked(st);
+    if (!boxed && st.checkAddr) out.push(`<span class="chip bad">Address doesn't match the pasted text</span>`);
+    if (!boxed && st.checkPhone && opts.full) out.push(`<span class="chip warn">Phone doesn't match the pasted text</span>`);
+    if (!boxed && st.addressCut) out.push(`<span class="chip warn">Unit # cut off · check app</span>`);
+    if (!U.validLatLng(st.lat, st.lng) && (!boxed || locatingNow(st))) out.push(`<span class="chip">${locatingNow(st) ? "Finding address…" : "Not on map"}</span>`);
     if (st.failed) out.push(`<span class="chip bad">Couldn't complete${st.failReason ? ": " + esc(st.failReason) : ""}</span>`);
     return out.join("");
   }
@@ -216,6 +248,7 @@
     const lastPlan = plans[plans.length - 1];
     const lateCount = plans.filter((p, i) => !stops[i].done && p.late > 0).length;
     const hauls = remaining.filter(s => Plan.haulOf(s) === true).length;
+    farNow = new Set(G.mapStatus(stops).wrong);
     let h = "";
 
     // Header: always visible, even with the sheet pulled down.
@@ -256,6 +289,19 @@
         <ul>${r.readNote.warnings.slice(0, 12).map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>`;
     }
 
+    // Every job the app isn't sure about, with a way to fix each one.
+    const toCheck = stops.filter(s => issuesFor(s).length);
+    if (toCheck.length) {
+      h += `<section class="card tocheck" aria-label="Jobs to check">
+        <div class="cj-head">${icon("alert")}<b>${toCheck.length} job${toCheck.length > 1 ? "s" : ""} to check</b></div>
+        <p class="help">The app isn't sure about ${toCheck.length > 1 ? "these details" : "this detail"}. Edit to fix ${toCheck.length > 1 ? "them" : "it"}, or open the stop and tap Looks right if it's correct.</p>
+        <ul>${toCheck.map(s => { const d = issuesFor(s); return `<li>
+          <button class="linkbtn" type="button" data-act="show-in-list" data-id="${esc(s.id)}"><b>${stops.indexOf(s) + 1}. ${esc(s.last)}</b></button>
+          <small class="${d.some(x => x.level === "bad") ? "bad" : ""}">${esc(FIELD_NAMES[d[0].field] || "")}: ${esc(d[0].text)}${d.length > 1 ? ` (+${d.length - 1} more)` : ""}</small>
+          <button class="btn sm" type="button" data-act="edit" data-id="${esc(s.id)}">${icon("edit")}Edit</button></li>`; }).join("")}</ul>
+      </section>`;
+    }
+
     // Next stop
     if (nextIdx >= 0) {
       const st = stops[nextIdx], p = plans[nextIdx];
@@ -273,6 +319,7 @@
           </div>
         </div>
         <div class="chips">${chipsFor(st, { store: true })}</div>
+        ${checkBox(st)}
         ${st.address ? `<a class="addr" href="${esc(navTo(st.address))}" target="_blank" rel="noopener">${icon("pin")}${esc(st.address)}</a>` : `<p class="help">No address</p>`}
         <div class="next-actions">
           ${st.address ? `<a class="btn primary nav" href="${esc(navTo(st.address))}" target="_blank" rel="noopener">${icon("nav")}Navigate</a>` : ""}
@@ -323,15 +370,17 @@
         h += `<li class="leg" aria-hidden="${st.done ? "true" : "false"}"><span>${p.legUnknown ? "? min" : U.dur(p.leg)}${p.miles ? ` · ${p.miles < 10 ? p.miles.toFixed(1) : Math.round(p.miles)} mi` : ""}</span>${prev.address && st.address ? `<a href="${esc(U.nav.leg(navApp(), prev.address, st.address))}" target="_blank" rel="noopener">live traffic</a>` : ""}</li>`;
       }
       const open = state.open.has(st.id);
-      const cls = ["stop", st.done ? "is-done" : "", st.failed ? "is-failed" : "", i === nextIdx ? "is-next" : "", open ? "is-open" : "", st.id === state.sel ? "is-sel" : ""].join(" ");
+      const doubts = issuesFor(st), doubt = doubts.length ? (doubts.some(d => d.level === "bad") ? "bad" : "warn") : "";
+      const cls = ["stop", doubt ? "needs-check" : "", st.done ? "is-done" : "", st.failed ? "is-failed" : "", i === nextIdx ? "is-next" : "", open ? "is-open" : "", st.id === state.sel ? "is-sel" : ""].join(" ");
       h += `<li class="${cls}" data-stop="${esc(st.id)}">
         <button class="stop-main" type="button" data-act="toggle" data-id="${esc(st.id)}" aria-expanded="${open}">
           <span class="badge ${st.failed ? "failed" : st.done ? "done" : ""}">${st.failed ? icon("x") : st.done ? icon("check") : i + 1}</span>
-          <span class="who"><b>${esc(st.last)}</b><small>${esc(winLabel(st))}${jobTypes(st).length ? " · " + esc(jobTypes(st).join(" + ")) : ""}</small></span>
+          <span class="who"><b>${esc(st.last)}${doubt ? ` <em class="flag ${doubt}">${icon("alert")}Check</em>` : ""}</b><small>${esc(winLabel(st))}${jobTypes(st).length ? " · " + esc(jobTypes(st).join(" + ")) : ""}</small></span>
           <span class="when">${st.done ? `<small>${st.failed ? "Not done" : "Done"}</small><b>${st.doneAt != null ? U.fmt(st.doneAt) : ""}</b>` : `<small>arrive</small><b>${U.fmt(p.arrive)}</b>`}${!st.done && p.late > 0 ? `<i class="late">late ${U.dur(p.late)}</i>` : ""}</span>
           ${Plan.haulOf(st) === true && !st.done ? `<span class="dot haul" title="Haul away"></span>` : ""}
         </button>
         ${open ? `<div class="stop-more">
+          ${i === nextIdx ? "" : checkBox(st)}
           <div class="chips">${statusChip(st, p)}${chipsFor(st, { full: true, store: true, types: false })}</div>
           ${st.address ? `<a class="addr" href="${esc(navTo(st.address))}" target="_blank" rel="noopener">${icon("pin")}${esc(st.address)}</a>` : `<p class="help">No address</p>`}
           ${phoneBlock(st)}
@@ -353,13 +402,6 @@
     });
     h += `</ol>`;
 
-    // Stops that couldn't be placed
-    const ms = G.mapStatus(stops);
-    const off = ms.missing.concat(ms.wrong);
-    if (off.length && !state.example) {
-      h += `<div class="card offmap"><b>Not on the map</b><p class="help">Drive times to these are rough guesses. Find tries again; Edit lets you fix the address.</p>
-        <ul>${off.map(s => `<li><span>${esc(s.last)}${ms.wrong.includes(s) ? " (placed far away)" : ""}</span>${state.locating[s.id] ? `<small>Finding…</small>` : `<button class="btn sm" type="button" data-act="find" data-id="${esc(s.id)}">Find</button>`}<button class="btn sm quiet" type="button" data-act="move-pin" data-id="${esc(s.id)}">Place on map</button><button class="btn sm quiet" type="button" data-act="edit" data-id="${esc(s.id)}">Edit</button></li>`).join("")}</ul></div>`;
-    }
     if (!state.example) h += picksHTML(r);
 
     h += `<div class="sheet-foot">
@@ -425,6 +467,7 @@
         <button class="x" type="button" data-act="pin-close" aria-label="Close">${icon("x")}</button>
       </div>
       <div class="chips">${extra ? "" : statusChip(st, p)}${chipsFor(st, { store: true, sched: extra })}</div>
+      ${extra ? "" : checkBox(st)}
       ${st.address ? `<a class="addr" href="${esc(navTo(st.address))}" target="_blank" rel="noopener">${icon("pin")}${esc(st.address)}</a>` : ""}
       <div class="row">
         ${st.address ? `<a class="btn sm primary" href="${esc(navTo(st.address))}" target="_blank" rel="noopener">${icon("nav")}Navigate</a>` : ""}
@@ -441,7 +484,9 @@
   function drawMap() {
     const r = route();
     const ms = G.mapStatus(r.stops);
-    M.draw({ stops: r.stops, extras: state.example ? [] : (r.extras || []), nextIdx: r.stops.findIndex(s => !s.done), selId: state.sel, ok: new Set(ms.ok), pickable: Plan.canPick, moving: state.moving });
+    const check = new Map();
+    for (const s of r.stops) { const d = issuesFor(s); if (d.length) check.set(s.id, d.some(x => x.level === "bad") ? "bad" : "warn"); }
+    M.draw({ stops: r.stops, extras: state.example ? [] : (r.extras || []), nextIdx: r.stops.findIndex(s => !s.done), selId: state.sel, ok: new Set(ms.ok), pickable: Plan.canPick, moving: state.moving, check });
     if (state.fitNext) { state.fitNext = false; state.autoFit = true; M.fit(true, false); }
     else if (state.autoFit) M.fit(false, true);   // stops found later join the view, until the map is moved by hand
     if (!state.example) fillMissing(ms);
@@ -522,8 +567,9 @@
           const lat = U.num(p.lat), lng = U.num(p.lng);
           if (!st || st.geo === "street" || !U.validLatLng(lat, lng)) continue;
           if (!bad.has(st) && U.validLatLng(st.lat, st.lng) && Math.abs(lat - st.lat) + Math.abs(lng - st.lng) > 0.08) continue;
-          st.lat = lat; st.lng = lng; st.geo = "est";
+          st.lat = lat; st.lng = lng; st.geo = "est"; st.geoWarn = "";
           G.applyGrid(st);
+          if (st.geo === "est") st.geoWarn = await G.placeWarn(st);
           changed = true;
         }
       } catch (e) { if (!e || e.code !== "cancelled") P.log("geo", "Claude estimate failed: " + ((e && (e.code || e.message)) || e)); }
@@ -532,7 +578,7 @@
         if (st.geo === "grid") continue;
         const hit = await G.webLocate(st.address);
         if (hit && (bad.has(st) || !U.validLatLng(st.lat, st.lng) || Math.abs(hit.lat - st.lat) + Math.abs(hit.lng - st.lng) < 0.15)) {
-          st.lat = hit.lat; st.lng = hit.lng; st.geo = "web"; changed = true;
+          st.lat = hit.lat; st.lng = hit.lng; st.geo = "web"; st.geoWarn = await G.placeWarn(st); changed = true;
         }
       }
     }
@@ -882,28 +928,51 @@
       <div class="dlg-body">${body}</div>`;
   }
 
-  function stopFields(st) {
+  // One value per job, joined with + in job order; "?" keeps the place of a missing one.
+  // same: show one value when every job has it (Save then gives it to every job).
+  const perJob = (vals, same) => {
+    const v = vals.map(x => U.str(x));
+    if (!v.some(Boolean)) return "";
+    if (same && v.every(x => x === v[0])) return v[0];
+    return v.map(x => x || "?").join(" + ");
+  };
+  const splitPlus = t => (t ? t.split(/\s*\+\s*/).filter(Boolean).map(x => (x === "?" ? "" : x)) : []);
+  // doubts: what the app isn't sure about (Plan.issues). Those fields are marked, with the reason under them.
+  function stopFields(st, doubts) {
     const v = st || { last: "", start: null, end: null, address: "", phone: "", jobs: [] };
-    const notes = st ? (v.jobs || []).map(j => j.notes).filter(Boolean).join(" / ") : "";
+    const jobs = v.jobs || [];
+    const notes = st ? jobs.map(j => j.notes).filter(Boolean).join(" / ") : "";
     const h = st ? Plan.haulOf(st) : null;
+    const by = {};
+    for (const d of doubts || []) { const f = d.field === "pin" ? "address" : d.field; (by[f] = by[f] || []).push(d); }
+    const mark = f => (by[f] ? " needs-check" : "");
+    const why = f => (by[f] ? `<small class="why">${icon("alert")}${by[f].map(d => esc(d.text)).join(" ")}${by[f].some(d => d.field === "pin") ? " Or close this and use Move pin." : ""}</small>` : "");
+    const seen = [...new Set(["Scheduled"].concat(state.route.stops.concat(state.route.extras || []).flatMap(s => (s.jobs || []).map(j => U.str(j.status))).filter(Boolean)))];
     return `
-      <div class="field"><label for="f-last">Customer last name</label><input id="f-last" name="last" value="${esc(v.last)}" autocomplete="off" required ${st ? "" : "autofocus"}></div>
+      <div class="field${mark("last")}"><label for="f-last">Customer last name</label><input id="f-last" name="last" value="${esc(v.last)}" autocomplete="off" required ${st ? "" : "autofocus"}>${why("last")}</div>
       <div class="grid2">
-        <div class="field"><label for="f-start">Window starts</label><input id="f-start" name="start" type="time" value="${U.toInputTime(v.start)}"></div>
-        <div class="field"><label for="f-end">Window ends</label><input id="f-end" name="end" type="time" value="${U.toInputTime(v.end)}"></div>
-      </div>
-      <div class="field"><label for="f-addr">Address</label><input id="f-addr" name="address" value="${esc(v.address)}" autocomplete="off" placeholder="600 2nd Ave NE, St. Petersburg, FL"></div>
+        <div class="field${mark("window")}"><label for="f-start">Window starts</label><input id="f-start" name="start" type="time" value="${U.toInputTime(v.start)}"></div>
+        <div class="field${mark("window")}"><label for="f-end">Window ends</label><input id="f-end" name="end" type="time" value="${U.toInputTime(v.end)}"></div>
+      </div>${why("window")}
+      <div class="field${mark("address")}"><label for="f-addr">Address</label><input id="f-addr" name="address" value="${esc(v.address)}" autocomplete="off" placeholder="600 2nd Ave NE, St. Petersburg, FL 33701">${why("address")}</div>
+      <div class="field${mark("phone")}"><label for="f-phone">Phone</label><input id="f-phone" name="phone" type="tel" value="${esc(v.mobile || v.phone || "")}" autocomplete="off">${why("phone")}</div>
       <div class="grid2">
-        <div class="field"><label for="f-phone">Phone</label><input id="f-phone" name="phone" type="tel" value="${esc(v.mobile || v.phone || "")}" autocomplete="off"></div>
-        <div class="field"><label for="f-job">Job type</label><input id="f-job" name="job" value="${esc(st ? jobTypes(v).join(" + ") : "")}" autocomplete="off" placeholder="Dishwasher"></div>
-      </div>
-      <div class="field"><label for="f-haul">Haul away</label><select id="f-haul" name="haul"><option value="" ${h == null ? "selected" : ""}>Not known</option><option value="yes" ${h === true ? "selected" : ""}>Yes</option><option value="no" ${h === false ? "selected" : ""}>No</option></select></div>
+        <div class="field${mark("job")}"><label for="f-job">Job type</label><input id="f-job" name="job" value="${esc(st ? perJob(jobs.map(j => j.type)) : "")}" autocomplete="off" placeholder="Dishwasher"></div>
+        <div class="field${mark("status")}"><label for="f-status">Status</label><input id="f-status" name="status" list="statusList" value="${esc(st ? perJob(jobs.map(j => j.status), true) : "Scheduled")}" autocomplete="off"></div>
+      </div>${why("job")}${why("status")}
+      <datalist id="statusList">${seen.map(x => `<option value="${esc(x)}">`).join("")}</datalist>
+      <div class="grid2">
+        <div class="field${mark("store")}"><label for="f-store">Store #</label><input id="f-store" name="store" inputmode="numeric" value="${esc(st ? perJob(jobs.map(j => j.store), true) : "")}" autocomplete="off"></div>
+        <div class="field"><label for="f-haul">Haul away</label><select id="f-haul" name="haul"><option value="" ${h == null ? "selected" : ""}>Not known</option><option value="yes" ${h === true ? "selected" : ""}>Yes</option><option value="no" ${h === false ? "selected" : ""}>No</option></select></div>
+      </div>${why("store")}
+      ${jobs.length > 1 ? `<p class="help">This stop has ${jobs.length} jobs. Separate their types, statuses and store numbers with +, in the same order.</p>` : ""}
       <div class="field"><label for="f-notes">Notes</label><textarea id="f-notes" name="notes" rows="3">${esc(notes)}</textarea></div>`;
   }
   function stopFormHTML(st) {
     if (!st) return dlgHead("Stop not found") + `<div class="dlg-body"><p>This stop is no longer in the route.</p></div>`;
     const confirmDel = state.confirm === "delete:" + st.id;
-    return dlgHead(`Edit ${st.last}`) + `<div class="dlg-body"><form id="stopForm" data-form="${esc(st.id)}" class="stack-form">${stopFields(st)}
+    const doubts = issuesFor(st);
+    return dlgHead(`Edit ${st.last}`) + `<div class="dlg-body">${doubts.length ? `<p class="checknote">${icon("alert")}The app isn't sure about the marked fields. Fix them, or tap Save if they're right.</p>` : ""}<form id="stopForm" data-form="${esc(st.id)}" class="stack-form">${stopFields(st, doubts)}
       <div class="row">
         <button class="btn primary" type="submit">Save</button>
         <button class="btn quiet" type="button" data-act="close-dialog">Cancel</button>
@@ -1236,6 +1305,12 @@
     "contact-try": () => { P.log("contact", "Tapped the number in the Claude call/text panel"); return "follow"; },
     copy: b => copyText(b.dataset.v || "", b.dataset.msg || "Copied."),
     edit: b => openDialog("stop", { id: b.dataset.id }),
+    "looks-right": b => {
+      const st = findAny(b.dataset.id); if (!st) return;
+      confirmIssues(st, issuesFor(st).filter(i => i.level === "warn").map(i => i.key));
+      markEdited(); renderAll();
+      toast(`${st.last} is marked as checked. If a detail changes, it will be checked again.`);
+    },
     "ask-delete": b => { state.confirm = "delete:" + b.dataset.id; renderDialog(); },
     "cancel-confirm": () => { state.confirm = null; if (state.dialog) renderDialog(); else renderSheet(); },
     delete: b => {
@@ -1267,7 +1342,7 @@
       const st = findAny(b.dataset.id); if (!st) return;
       if (state.moving === st.id) { state.moving = null; renderAll(); return; }
       const ms = G.mapStatus(state.route.stops);
-      if (!U.validLatLng(st.lat, st.lng) || ms.wrong.includes(st)) { const c = M.map().getCenter(); st.lat = +c.lat.toFixed(5); st.lng = +c.lng.toFixed(5); st.geo = "manual"; }
+      if (!U.validLatLng(st.lat, st.lng) || ms.wrong.includes(st)) { const c = M.map().getCenter(); st.lat = +c.lat.toFixed(5); st.lng = +c.lng.toFixed(5); st.geo = "manual"; st.geoWarn = ""; }
       state.moving = st.id; state.sel = st.id;
       if (!wide()) setSnap("peek");
       renderAll();
@@ -1403,11 +1478,12 @@
     const address = str(fd.get("address"));
     const start = U.parseTime(fd.get("start")), end = U.parseTime(fd.get("end"));
     const phone = str(fd.get("phone")), jobTxt = str(fd.get("job")), notes = str(fd.get("notes"));
+    const statuses = splitPlus(str(fd.get("status"))), stores = splitPlus(str(fd.get("store")));
     const haul = { yes: true, no: false }[fd.get("haul")];
     if (form.dataset.form === "add") {
       if (state.example) { state.route = { day: U.todayName(), stops: [], extras: [], createdAt: Date.now() }; state.example = false; state.fitNext = true; }
       const st = { id: U.mkId(), last, client: last, start, end, address, addressCut: false, phone, mobile: "", lat: null, lng: null, geo: null,
-        jobs: [{ type: jobTxt || "Job", status: "Scheduled", store: "", notes, notesCut: false, haulaway: haul == null ? null : haul }], done: false, doneAt: null };
+        jobs: [{ type: jobTxt || "Job", status: statuses[0] || "", store: stores[0] || "", notes, notesCut: false, haulaway: haul == null ? null : haul }], done: false, doneAt: null };
       G.applyGrid(st);
       state.route.stops.push(st);
       save(); closeDialog(); renderAll();
@@ -1417,18 +1493,26 @@
     }
     const st = findAny(form.dataset.form);
     if (!st) return;
+    // Saving the form counts as checking what it showed (not the map pin: that's Move pin or Looks right).
+    const shown = issuesFor(st).filter(i => i.level === "warn" && i.field !== "pin").map(i => i.key);
     const addrChanged = address !== st.address;
     st.last = last; st.start = start; st.end = end; st.address = address;
     if (phone !== (st.mobile || st.phone)) { st.mobile = ""; st.phone = phone; st.checkPhone = false; }
-    const types = jobTxt ? jobTxt.split(/\s*\+\s*/).filter(Boolean) : [];
-    if (types.length) {
+    const types = splitPlus(jobTxt);
+    if (types.some(Boolean)) {
       const old = st.jobs || [];
       st.jobs = types.map((t, k) => Object.assign({ status: "Scheduled", store: (old[0] || {}).store || "", notes: "", notesCut: false }, old[k] || {}, { type: t }));
     }
+    if (!(st.jobs || []).length && (statuses.length || stores.length)) st.jobs = [{ type: "Job", status: "", store: "", notes: "", notesCut: false }];
+    (st.jobs || []).forEach((j, k) => {
+      j.status = statuses.length ? statuses[Math.min(k, statuses.length - 1)] : "";
+      j.store = stores.length ? stores[Math.min(k, stores.length - 1)] : "";
+    });
     const oldNotes = (st.jobs || []).map(j => j.notes).filter(Boolean).join(" / ");
     if (notes !== oldNotes) st.jobs.forEach((j, k) => { j.notes = k === 0 ? notes : ""; j.notesCut = false; });
     if (haul !== undefined || fd.get("haul") === "") st.jobs.forEach(j => { j.haulaway = haul == null ? null : haul; });
-    if (addrChanged) { st.lat = null; st.lng = null; st.geo = null; st.addressCut = false; st.checkAddr = false; G.applyGrid(st); }
+    if (addrChanged) { st.lat = null; st.lng = null; st.geo = null; st.geoWarn = ""; st.addressCut = false; st.checkAddr = false; geoTried.delete(st.id); G.applyGrid(st); }
+    confirmIssues(st, shown);
     closeDialog(); markEdited(); renderAll();
     if (addrChanged && address) locateOne(st);
   });
@@ -1502,7 +1586,7 @@ Customer asked for a call 30 minutes out.`;
       onSelect: id => { if (state.moving) return; selectPin(id); },
       onPinMoved: (id, ll) => {
         const st = findAny(id); if (!st) return;
-        st.lat = +ll.lat.toFixed(5); st.lng = +ll.lng.toFixed(5); st.geo = "manual"; state.moving = null;
+        st.lat = +ll.lat.toFixed(5); st.lng = +ll.lng.toFixed(5); st.geo = "manual"; st.geoWarn = ""; state.moving = null;
         geoTried.add(st.id); delete state.locating[st.id];
         markEdited(); renderAll();
         toast(`${st.last}'s pin moved. Drive times now use the new spot.`);

@@ -84,8 +84,9 @@ const expect = (c, m) => { if (!c) throw new Error(m || 'expectation failed'); }
     const s = (await st()).route.stops.find(x => x.id === id);
     expect(s.address.startsWith('1 Tropicana') && s.start === 450 && s.jobs[0].haulaway === true, JSON.stringify(s));
     console.log('       after edit:', s.geo, s.lat, s.lng);
-    // Offline here, so a non-grid street may stay unplaced: then it must be listed under Not on the map.
-    expect(s.lat != null || /Not on the map[\s\S]*Ana|Rivera/.test(await page.textContent('.offmap')), 'not relocated and not listed');
+    // Offline here, so a non-grid street may stay unplaced: then it must be listed as a job to check.
+    expect(s.lat != null || (/Rivera[\s\S]*Not on the map/.test(await page.textContent('.tocheck'))
+      && /Not on the map/.test(await page.textContent(`[data-check="${id}"]`))), 'not relocated and not listed');
   });
   await step('add stop by typing', async () => {
     await page.click('.topbar [data-act=import]');

@@ -21,6 +21,7 @@
     ["count-alert", "Adding jobs", "Paste a list with one job left out (delete its lines before building).", "A red card says 1 job missing and names the count from the list."],
     ["add-stop", "Adding jobs", "Tap + Add jobs, then Type it in, and add a stop with an address.", "It's added at the end, its pin appears on the map within a few seconds."],
     ["draft", "Adding jobs", "Type in the paste box, close the app, open it again.", "Your text is still in the box."],
+    ["check-jobs", "Adding jobs", "After building a route, look for jobs marked Check: on the stop, on its map pin (!) and in the jobs-to-check card at the top.", "Each says what the app isn't sure about (address, pin, window, phone, job type, status, store). Edit job opens the job with those fields marked. Fixing them, Looks right, or Move pin clears the mark, and it comes back if that detail changes."],
 
     ["times", "Route and timing", "Look at the arrival times for each stop.", "Times follow the windows: no stop is shown arriving before its window opens; late stops show Late by …"],
     ["optimize", "Route and timing", "Tap Optimize order.", "The order changes only if it saves time or avoids being late; the message has Undo, and Undo puts the old order back."],
