@@ -4,12 +4,12 @@ window.RP = window.RP || {};
 (() => {
   const U = {};
 
-  U.VERSION = "14.2";
+  U.VERSION = "14.3";
   U.VERSION_DATE = "Dec 21, 2026";
   // Web address of the hosted app (for example https://name.github.io/route-planner/).
   // Inside Claude, Call and Text go through its contact.html page, because the Claude app
   // won't open phone links from a page. Leave empty to use the copy-and-paste panel instead.
-  U.SITE = "";
+  U.SITE = "https://sumaluma.github.io/route-planner/";
 
   U.$ = id => document.getElementById(id);
   U.mkId = () => Math.random().toString(36).slice(2, 10);

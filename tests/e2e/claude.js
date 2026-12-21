@@ -103,6 +103,7 @@ const expect = (c, m) => { if (!c) throw new Error(m || 'expectation failed'); }
   });
   await page.screenshot({ path: OUT + '08-claude.png' });
   await step('Call opens a call panel with the number copied', async () => {
+    await page.evaluate(() => { RP.U.SITE = ''; RP.app.renderAll(); });
     const phone = await page.evaluate(() => { const a = document.querySelector('.card.next [data-act=call]'); a.click(); return a.dataset.v; });
     await page.waitForSelector('#dialog .bignum');
     expect((await page.textContent('#dialog .bignum')).trim() === phone, 'number not shown');
