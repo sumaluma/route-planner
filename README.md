@@ -99,6 +99,7 @@ node tests/e2e/flow.js                      # every main flow in a phone-sized b
 node tests/e2e/claude.js                    # inside-Claude mode with a stand-in for Claude (run after flow.js)
 node tests/e2e/sw.js                        # offline: reload with no connection
 node tests/e2e/contact.js                   # the Call / Text hand-off page
+node tests/e2e/ocr-layouts.js [--show]      # screenshots of 7 card designs read on the phone, one job each
 node tests/e2e/live.js                      # the hosted copy on GitHub Pages (run after flow.js)
 ```
 

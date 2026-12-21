@@ -36,6 +36,23 @@
   // "Store # 740" keeps its "#" in the label; the value is what follows.
   const labelOf = line => { for (const [k, re] of LABEL_FULL) if (re.test(line)) return k; return null; };
   X.labelOf = labelOf;
+  // A line made only of labels, as screenshots with two fields side by side read: "Type Status",
+  // "Store # Client Name", "Home Phone Day Of Week". Returns the labels in order, or null.
+  const LABEL_AT = LABELS.flatMap(([k, alt]) => alt.split("|").map(a => [k, a]))
+    .sort((a, b) => b[1].length - a[1].length)
+    .map(([k, a]) => [k, new RegExp(`^(?:${a})(?:\\s*[:#])?(?:\\s+|$)`, "i")]);
+  function labelsOf(line) {
+    const keys = [];
+    let rest = line.trim();
+    while (rest) {
+      let hit = null;
+      for (const [k, re] of LABEL_AT) { const m = rest.match(re); if (m) { hit = [k, m[0].length]; break; } }
+      if (!hit) return null;
+      keys.push(hit[0]);
+      rest = rest.slice(hit[1]).trim();
+    }
+    return keys.length >= 2 ? keys : null;
+  }
   // "Client Name: Ana Rivera"
   function colonOf(line) {
     const c = line.match(/^([^:]{2,30}):\s*(.+)$/);
@@ -46,8 +63,20 @@
     const c = colonOf(line);
     if (c) return c;
     for (const [k, re] of LABEL_PREFIX) { const m = line.match(re); if (m && m[1].trim()) return [k, m[1].trim()]; }
+    // Label and value on one row, where the label is a common word: only when the value plainly fits it.
+    for (const [k, re, ok] of LOOSE) { const m = line.match(re); if (m && ok(m[1].trim())) return [k, m[1].trim()]; }
     return null;
   }
+  // "Status Scheduled", "Type Install", "Installation 600 2nd Ave NE" (the word "Address" wrapped to the next line).
+  const LOOSE = [
+    ["status", /^(?:job\s+)?status\s*[-:]?\s+(.+)$/i, v => RX.status.test(v)],
+    ["type", /^(?:job\s+)?type\s*[-:]?\s+(.+)$/i, v => /^[a-z][a-z -]{1,20}$/i.test(v) && v.split(/\s+/).length <= 2],
+    ["address", /^(?:installation|install|service|job)\s+(\d.+)$/i, v => RX.address.test(v)],
+    ["store", /^store\s*(?:#|no\.?|number)?\s*[-:]?\s*(\d{2,5})$/i, () => true],
+    ["day", /^day\s*[-:]?\s+(.+)$/i, v => RX.day.test(v)],
+    ["phone", /^phone\s*[-:]?\s+(.+)$/i, v => RX.phone.test(v) && v.replace(RX.phone, "").trim().length < 6],
+    ["window", /^(?:window|arrival)\s*[-:]?\s+(.+)$/i, v => RX.window.test(v) && v.length < 30]
+  ];
 
   // ---------- What a value looks like ----------
   const RX = {
@@ -194,29 +223,74 @@
       .map(l => l.replace(/[\u200b\u00a0\t]+/g, " ").replace(/\s+/g, " ").trim())
       .filter(l => l && !/^[•·|>]+$/.test(l));
   }
+  // Icons around a heading come through as stray characters: "+ APPL - DISHWASHERS >".
+  function headingOf(line) {
+    const t = line.replace(/^[^A-Za-z0-9]+/, "").replace(/[^A-Za-z0-9).]+$/, "");
+    return RX.heading.test(t) && !RX.projects.test(t) ? t : null;
+  }
+  // What a line is, for telling where one job ends: a label (with or without its value) or a kind of value.
+  function tokenOf(line) {
+    if (headingOf(line) || (RX.projects.test(line) && line.length < 20)) return null;
+    const ls = labelsOf(line);
+    if (ls) return { label: ls[0], all: ls, bare: true };
+    const k = labelOf(line);
+    if (k) return { label: k, all: [k], bare: true };
+    const inl = inlineOf(line);
+    if (inl) return { label: inl[0], all: [inl[0]], bare: false };
+    let v = guessKind(line);
+    if (v === "store" && !/^#?\s*\d{2,4}$/.test(line)) v = "";   // a lone ZIP code isn't a store number
+    return v ? { value: v } : null;
+  }
+  // Fields a job has only once. Phones can come twice (home and mobile) and notes run over several lines.
+  const ONCE = new Set(["client", "address", "day", "window", "store", "status", "type", "date", "haul"]);
+  const ONCE_VALUES = new Set(["address", "day", "window", "store", "status"]);
+  const contLine = l => /,|\b\d{5}\b/.test(l) && !RX.phone.test(l);   // second line of an address
+  // Cards whose heading didn't come through: a new job starts when a field it has only once comes round again.
+  // Uses the labels when the text has them, else the values (when OCR dropped faint labels).
+  function splitByRepeats(block) {
+    const lines = block.lines;
+    if (lines.some(l => /project\s*items?/i.test(l))) return [block];   // a job's detail page
+    const toks = lines.map(tokenOf);
+    const useLabels = toks.filter(t => t && t.label).length >= 3;
+    const keysOf = t => !t ? [] : useLabels ? (t.all || []).filter(k => ONCE.has(k)) : (t.value && ONCE_VALUES.has(t.value) ? [t.value] : []);
+    const anchor = t => !!t && (useLabels ? !!t.label : !!t.value);
+    const out = [];
+    let seg = { heading: block.heading, lines: [], toks: [] }, seen = new Set(), prev = null;
+    for (let i = 0; i < lines.length; i++) {
+      const t = toks[i];
+      let keys = keysOf(t);
+      // "Installation 600 2nd Ave NE" then "Address" on its own line: still the same field.
+      if (t && t.bare && prev && prev.label && !prev.bare && keys.length === 1 && keys[0] === prev.label) keys = [];
+      if (keys.some(k => seen.has(k)) && seg.lines.length) {
+        // Keep the last field (and its value, and an address's second line) with this job; the rest starts the next.
+        let L = -1;
+        for (let j = seg.toks.length - 1; j >= 0; j--) if (anchor(seg.toks[j])) { L = j; break; }
+        let keep = L + 1;
+        if (L >= 0 && useLabels && seg.toks[L].bare && keep < seg.lines.length && !anchor(seg.toks[keep])) keep++;
+        if (keep < seg.lines.length && contLine(seg.lines[keep]) && !anchor(seg.toks[keep])) keep++;
+        const moved = { lines: seg.lines.splice(keep), toks: seg.toks.splice(keep) };
+        out.push(seg);
+        seg = { heading: "", lines: moved.lines, toks: moved.toks };
+        seen = new Set();
+      }
+      keys.forEach(k => seen.add(k));
+      seg.lines.push(lines[i]); seg.toks.push(t);
+      prev = t;
+    }
+    out.push(seg);
+    return out.filter(s => s.lines.length).map(s => ({ heading: s.heading, lines: s.lines }));
+  }
   function splitBlocks(lines) {
     const blocks = [];
     let cur = null;
     const start = heading => { cur = { heading, lines: [] }; blocks.push(cur); };
     for (const line of lines) {
-      if (RX.heading.test(line) && !RX.projects.test(line)) { start(line); continue; }
+      const h = headingOf(line);
+      if (h) { start(h); continue; }
       if (!cur) start("");
       cur.lines.push(line);
     }
-    // No headings: start a new job each time a customer name label comes round again.
-    if (blocks.length === 1 && !blocks[0].heading) {
-      const out = [];
-      let b = null, seen = new Set();
-      for (const line of blocks[0].lines) {
-        const k = labelOf(line) || (inlineOf(line) || [])[0];
-        if (k === "client" && seen.has("client")) { b = null; seen = new Set(); }
-        if (!b) { b = { heading: "", lines: [] }; out.push(b); }
-        if (k) seen.add(k);
-        b.lines.push(line);
-      }
-      return out;
-    }
-    return blocks;
+    return blocks.flatMap(splitByRepeats);
   }
   function guessKind(v) {
     if (RX.day.test(v)) return "day";
@@ -227,9 +301,37 @@
     if (/^#?\s*\d{2,5}$/.test(v)) return "store";
     return "";
   }
+  // How well a piece of text fits a field: 2 plainly, 1 possibly, 0 not.
+  function fits(k, v) {
+    const g = guessKind(v);
+    if (k === "client") return !/\d/.test(v) && !g && /^[a-z][a-z.' -]+$/i.test(v) && v.split(/\s+/).length <= 5 ? 2 : 0;
+    if (k === "type") return !/\d/.test(v) && !g && v.split(/\s+/).length <= 2 ? 1 : 0;
+    if (k === "phone" || k === "mobile") return g === "phone" ? 2 : 0;
+    if (g === k) return 2;
+    return !g && VALID[k] && VALID[k](v) ? 1 : 0;
+  }
+  // "740 ANA RIVERA" under "Store # Client Name" -> [["store","740"],["client","ANA RIVERA"]]
+  function splitValues(line, keys) {
+    if (keys.length < 2 || keys.length > 3) return null;
+    const words = line.split(" ");
+    let best = null;
+    const walk = (i, ki, acc, score) => {
+      if (ki === keys.length - 1) {
+        const v = words.slice(i).join(" "), s = v ? fits(keys[ki], v) : 0;
+        if (s && (!best || score + s > best.score)) best = { score: score + s, parts: [...acc, [keys[ki], v]] };
+        return;
+      }
+      for (let j = i + 1; j <= words.length - (keys.length - 1 - ki); j++) {
+        const v = words.slice(i, j).join(" "), s = fits(keys[ki], v);
+        if (s) walk(j, ki + 1, [...acc, [keys[ki], v]], score + s);
+      }
+    };
+    walk(0, 0, [], 0);
+    return best && best.parts;
+  }
   function parseBlock(block) {
     const f = {}, pending = [], orphans = [];
-    let last = null;
+    let last = null, multi = null;
     const put = (k, v) => {
       if (k === "phone" && f.phone && !f.mobile && /cell|mobile/i.test(v)) k = "mobile";
       if (f[k] && k !== "notes" && k !== "items") { if (U.str(v).length > U.str(f[k]).length && VALID[k](v)) f[k] = v; return; }
@@ -238,8 +340,15 @@
     };
     for (const line of block.lines) {
       if (RX.projects.test(line) && line.length < 20) continue;   // "8 PROJECTS"
+      const ls = labelsOf(line);
+      if (ls) { pending.push(...ls); multi = ls; last = null; continue; }
       const k = labelOf(line);
-      if (k) { pending.push(k); last = null; continue; }
+      if (k) { pending.push(k); multi = null; last = null; continue; }
+      if (multi) {
+        const parts = splitValues(line, multi);
+        multi = null;
+        if (parts) { for (const [pk, pv] of parts) { const pi = pending.indexOf(pk); if (pi >= 0) pending.splice(pi, 1); put(pk, pv); } continue; }
+      }
       const col = colonOf(line);
       if (col && VALID[col[0]](col[1])) { put(col[0], col[1]); continue; }
       // A value. Give it to a label still waiting: first one it plainly belongs to, else the oldest it fits.
@@ -287,8 +396,11 @@
       if (!j.client && !j.address) continue;
       // Overlapping screenshots repeat a job: keep one, with the fuller details.
       const key = `${U.normAddr(j.address)}|${j.last_name.toLowerCase()}|${j.job.toLowerCase()}`;
-      if (seen.has(key)) {
-        const prev = seen.get(key);
+      // (A piece with no name left over at the same address is part of that job too.)
+      const sameCustomer = p => U.normAddr(p.address) === U.normAddr(j.address) && (!j.last_name || p.last_name.toLowerCase() === j.last_name.toLowerCase());
+      const partOf = !b.heading && j.address ? jobs.find(sameCustomer) : null;
+      if (seen.has(key) || partOf) {
+        const prev = seen.get(key) || partOf;
         for (const [k, v] of Object.entries(j)) if (v && (!prev[k] || String(v).length > String(prev[k]).length)) prev[k] = v;
         continue;
       }

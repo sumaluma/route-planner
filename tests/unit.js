@@ -132,6 +132,21 @@ t("hand-off links", () => {
   assert.equal(U.bridgeHref("call", "12"), null);
   U.SITE = was;
 });
+t("splits screenshot text from other card designs into separate jobs", () => {
+  for (const name of ["valuesOnly", "nameTitle", "grid", "rows", "icons"]) {
+    const d = X.readText(S[name]);
+    const got = d.jobs.map(j => `${j.last_name}|${j.status}|${j.window_start}-${j.window_end}|${j.phone}|${j.store}`);
+    assert.deepEqual(got, ["Rivera|Scheduled|8am-12pm|(727) 555-0141|740", "Okafor|Left Message|10am-2pm|(727) 555-0187|1190", "Tanaka|Scheduled|2pm-6pm|(727) 555-0175|740"], name + ": " + JSON.stringify(got));
+    assert.ok(d.jobs.every(j => /^\d+ /.test(j.address) && /FL 337/.test(j.address)), name + " addresses: " + d.jobs.map(j => j.address).join(" / "));
+  }
+});
+t("a job split across two screenshots stays one job", () => {
+  const a = S.valuesOnly.split("\n");
+  const cut = a.indexOf("KEN TANAKA");
+  const twoShots = a.join("\n") + "\n" + a.slice(cut).join("\n");   // second screenshot starts part-way down Tanaka's card
+  const d = X.readText(twoShots);
+  assert.deepEqual(d.jobs.map(j => j.last_name), ["Rivera", "Okafor", "Tanaka"]);
+});
 t("expectedCount", () => { assert.equal(X.expectedCount({ project_count: null }, "8 PROJECTS\n..."), 8); });
 
 console.log(`${n - failed}/${n} passed`);

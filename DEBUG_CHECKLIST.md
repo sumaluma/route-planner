@@ -1,4 +1,4 @@
-# Debug checklist: Install Route Planner v14.3 (Dec 21, 2026)
+# Debug checklist: Install Route Planner v14.4 (Dec 21, 2026)
 
 The same list is built into the app: open the route sheet, scroll to the bottom and tap **Debug checklist** (or Settings, Debug checklist).
 In the app, mark each item Pass, Fail or Skip, add a note, then tap **Copy report** and paste the report to Claude with the changes you want.
@@ -39,7 +39,7 @@ On paper: mark each box `[x]` pass, `[!]` fail (and say what happened), or `[-]`
   Note: 
 
 - [ ] **Tap + Add jobs, Screenshots, and pick 2 or 3 job list screenshots.**  
-  Should: Inside Claude, Claude reads them. In the installed app they're read on the phone with a progress bar, and the read text is kept in the Paste tab to fix and rebuild.  
+  Should: Every job comes out as its own stop with its own address, window and phone (none run together). Inside Claude, Claude reads them. In the installed app they're read on the phone with a progress bar, and the read text is kept in the Paste tab to fix and rebuild.  
   Note: 
 
 - [ ] **With a route built, copy one job's detail page with its project items and paste it.**  
