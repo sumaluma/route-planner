@@ -134,10 +134,10 @@
     pinLayer = L.layerGroup().addTo(map);
     map.on("click", () => opts.onSelect && opts.onSelect(null));
     // Once the map is dragged, pinched or wheeled by hand, the app stops re-fitting it on its own.
-    map.on("dragstart", () => opts.onUserMove && opts.onUserMove());
+    map.on("dragstart", () => { if (ME.follow) setFollow(false); if (opts.onUserMove) opts.onUserMove(); });
     el.addEventListener("wheel", () => opts.onUserMove && opts.onUserMove(), { passive: true });
     el.addEventListener("touchstart", e => { if (e.touches.length > 1 && opts.onUserMove) opts.onUserMove(); }, { passive: true });
-    map.on("zoomend", () => { placeZoom(); declutter(); });
+    map.on("zoomend", () => { placeZoom(); declutter(); if (ME.follow && ME.fix && !ME.jump) centerOn(ME.fix); });
     map.on("moveend", declutter);
     window.addEventListener("online", () => { if (fellBack && M.state.base !== "builtin") { const m = M.state.base; M.state.base = ""; M.setBase(m); } });
     M.setBase(opts.base || "osm");
@@ -240,6 +240,7 @@
     const key = pts.map(p => p.join()).join("|") + `|${pad.top}|${pad.bottom}|${pad.left}`;
     if (!force && key === lastFitKey) return;
     lastFitKey = key;
+    if (ME.follow) setFollow(false);   // showing the stops ends following you
     const tl = [pad.left + 36, pad.top + 36], br = [36, pad.bottom + 30];
     if (!pts.length) { map.setView([27.86, -82.7], 10, { animate: !!animate }); return; }
     if (pts.length === 1) {
@@ -252,6 +253,7 @@
   M.focus = id => {
     const m = markers.get(id);
     if (!m || !map) return;
+    if (ME.follow) setFollow(false);   // looking at a stop ends following you
     const z = Math.max(map.getZoom(), 13);
     const p = map.project(m.getLatLng(), z);
     // Keep the pin in the part of the map the sheet doesn't cover.
@@ -260,21 +262,237 @@
     map.setView(map.unproject(p.add([-(pad.left / 2), shift]), z), z, { animate: true });
   };
 
-  // ---------- Where am I (standalone; inside Claude the page can't ask for location) ----------
+  // ---------- Live location (standalone; inside Claude the page can't ask for location) ----------
+  // A blue arrow that moves with you. Its direction: the GPS course while you're driving, the compass when
+  // you stop (the iPhone asks once for Motion & Orientation), otherwise the way you last moved. A dot
+  // shows when no direction is known. Location and compass are switched off while the app is hidden.
   M.canLocate = () => !P.inClaude && "geolocation" in navigator;
-  M.locateMe = () => new Promise((res, rej) => {
-    if (!M.canLocate()) { rej(new Error("Location isn't available here.")); return; }
-    navigator.geolocation.getCurrentPosition(pos => {
-      const ll = [pos.coords.latitude, pos.coords.longitude];
-      if (meLayer) map.removeLayer(meLayer);
-      meLayer = L.layerGroup([
-        L.circle(ll, { radius: Math.min(pos.coords.accuracy || 50, 500), color: "#2a7cff", weight: 1, fillOpacity: 0.12, interactive: false }),
-        L.circleMarker(ll, { radius: 7, color: "#fff", weight: 3, fillColor: "#2a7cff", fillOpacity: 1, interactive: false })
-      ]).addTo(map);
-      map.setView(ll, Math.max(map.getZoom(), 13), { animate: true });
-      res({ lat: ll[0], lng: ll[1] });
-    }, e => rej(new Error(e && e.code === 1 ? "Location permission was denied." : "Couldn't get your location.")), { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+  const ME = {
+    on: false, follow: false, jump: false, watch: null, timer: 0, tween: 0, turnQ: 0, errors: 0,
+    fix: null, shown: null, anchor: null, moving: false, movingAt: 0,
+    course: null, courseAt: 0, courseSrc: "",
+    compass: null, compassAt: 0, compassOn: false, compassOk: false, angle: 0
+  };
+  let meMarker = null, meCircle = null;
+  const ARROW = '<div class="me-rot"><svg viewBox="0 0 40 40" aria-hidden="true">' +
+    '<path class="me-arrow" d="M20 4.5 32.5 33.5 20 27 7.5 33.5Z"/><circle class="me-dot" cx="20" cy="20" r="8"/></svg></div>';
+  const notify = () => { if (opts.onTrack) opts.onTrack(M.track.state()); };
+  const turnBy = (from, to) => ((to - from) % 360 + 540) % 360 - 180;   // shortest way round, -180..180
+  function bearing(a, b) {
+    const r = Math.PI / 180, dl = (b.lng - a.lng) * r;
+    const y = Math.sin(dl) * Math.cos(b.lat * r);
+    const x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos(dl);
+    return (Math.atan2(y, x) / r + 360) % 360;
+  }
+  function heading() {
+    const t = Date.now();
+    if (ME.course != null && ME.moving && t - ME.courseAt < 10000) return { deg: ME.course, src: ME.courseSrc };
+    // Stopped at a light: keep the way the van was going, not wherever the phone in its mount points.
+    if (ME.course != null && t - ME.movingAt < 30000) return { deg: ME.course, src: "last move" };
+    if (ME.compass != null && t - ME.compassAt < 4000) return { deg: ME.compass, src: "compass" };
+    if (ME.course != null && t - ME.courseAt < 120000) return { deg: ME.course, src: "last move" };
+    return null;
+  }
+
+  // Drawing
+  function ensureMarker(ll) {
+    if (meMarker || !map) return;
+    meCircle = L.circle([ll.lat, ll.lng], { radius: 10, color: "#2a7cff", weight: 1, opacity: 0.45, fillColor: "#2a7cff", fillOpacity: 0.12, interactive: false });
+    meMarker = L.marker([ll.lat, ll.lng], {
+      icon: L.divIcon({ className: "me nohead", html: ARROW, iconSize: [40, 40], iconAnchor: [20, 20] }),
+      interactive: false, keyboard: false, zIndexOffset: 5000
+    });
+    meLayer = L.layerGroup([meCircle, meMarker]).addTo(map);
+  }
+  function place(ll) { ME.shown = { lat: ll.lat, lng: ll.lng }; meMarker.setLatLng([ll.lat, ll.lng]); meCircle.setLatLng([ll.lat, ll.lng]); }
+  // Glide to each new fix (about a second apart while driving) instead of jumping.
+  function moveTo(ll) {
+    ensureMarker(ll);
+    if (!meMarker) return;
+    cancelAnimationFrame(ME.tween);
+    const from = ME.shown, d = from ? G.km(from, ll) * 1000 : 0;
+    if (!from || d < 0.5 || d > 3000 || document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) { place(ll); return; }
+    const t0 = performance.now(), dur = 900;
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur);
+      place({ lat: from.lat + (ll.lat - from.lat) * k, lng: from.lng + (ll.lng - from.lng) * k });
+      if (k < 1) ME.tween = requestAnimationFrame(step);
+    };
+    ME.tween = requestAnimationFrame(step);
+  }
+  function turn() {
+    const el = meMarker && meMarker.getElement();
+    if (!el) return;
+    const h = heading();
+    el.classList.toggle("nohead", !h);
+    el.classList.toggle("stale", !!ME.fix && Date.now() - ME.fix.t > 60000);
+    if (!h) return;
+    const d = turnBy(ME.angle, h.deg);
+    if (Math.abs(d) < 1) return;
+    ME.angle += d;          // never wraps, so the arrow always turns the short way
+    el.firstChild.style.transform = `rotate(${ME.angle.toFixed(1)}deg)`;
+  }
+  const queueTurn = () => { if (!ME.turnQ) ME.turnQ = requestAnimationFrame(() => { ME.turnQ = 0; turn(); }); };
+  // Keep you in the middle of the part of the map the sheet doesn't cover.
+  function centerOn(ll, zoom) {
+    if (!map || !ll) return;
+    const z = zoom == null ? map.getZoom() : zoom, size = map.getSize();
+    const visibleMid = (pad.top + (size.y - pad.bottom)) / 2;
+    const c = map.unproject(map.project([ll.lat, ll.lng], z).add([-(pad.left / 2), size.y / 2 - visibleMid]), z);
+    if (zoom != null && zoom !== map.getZoom()) map.setView(c, z, { animate: true });
+    else map.setView(c, z, { animate: true, duration: 0.9, pan: { easeLinearity: 1 } });
+  }
+
+  // GPS
+  function onFix(pos) {
+    const c = pos.coords, t = Date.now();
+    const ll = { lat: c.latitude, lng: c.longitude };
+    if (!ME.on || !U.validLatLng(ll.lat, ll.lng)) return;
+    const acc = Number.isFinite(c.accuracy) && c.accuracy > 0 ? c.accuracy : 50;
+    let speed = Number.isFinite(c.speed) && c.speed >= 0 ? c.speed : null;
+    const a = ME.anchor;
+    if (Number.isFinite(c.heading) && speed != null && speed >= 1) {
+      ME.course = c.heading; ME.courseAt = t; ME.courseSrc = "GPS"; ME.anchor = { lat: ll.lat, lng: ll.lng, t, acc };
+    } else if (!a) ME.anchor = { lat: ll.lat, lng: ll.lng, t, acc };
+    else {
+      // No course from the phone: use the bearing from an earlier fix far enough away to trust.
+      const m = G.km(a, ll) * 1000;
+      if (m >= Math.max(15, acc, a.acc)) {
+        ME.course = bearing(a, ll); ME.courseAt = t; ME.courseSrc = "movement";
+        if (speed == null && t > a.t) speed = m / ((t - a.t) / 1000);
+        ME.anchor = { lat: ll.lat, lng: ll.lng, t, acc };
+      } else if (speed == null && t - a.t > 15000) speed = 0;
+    }
+    ME.moving = speed != null && speed >= 1.5;
+    if (ME.moving) ME.movingAt = t;
+    ME.fix = { lat: ll.lat, lng: ll.lng, acc, t, speed };
+    if (ME.errors) P.log("location", "Location is back.");
+    ME.errors = 0;
+    moveTo(ll);
+    if (meCircle) meCircle.setRadius(Math.min(acc, 1500));
+    turn();
+    if (ME.follow) { centerOn(ll, ME.jump ? Math.max(map.getZoom(), 15) : null); ME.jump = false; }
+    notify();
+  }
+  function onFixErr(e) {
+    if (!ME.on) return;
+    if (e && e.code === 1) {
+      P.log("location", "Location permission was denied.");
+      M.track.stop();
+      if (opts.onTrackError) opts.onTrackError("denied");
+      return;
+    }
+    // A timeout or lost signal: keep watching. The arrow turns gray after a minute without a fix.
+    ME.errors++;
+    if (ME.errors === 1) P.log("location", e && e.code === 3 ? "No location fix yet (timed out); still trying." : `Location unavailable: ${(e && e.message) || "no signal"}; still trying.`);
+    turn();
+  }
+  function watchOn() {
+    if (ME.watch != null) return;
+    try { ME.watch = navigator.geolocation.watchPosition(onFix, onFixErr, { enableHighAccuracy: true, maximumAge: 3000, timeout: 30000 }); }
+    catch (e) { P.log("location", `Couldn't start location: ${e.message || e}`); }
+  }
+  function watchOff() { if (ME.watch != null) { try { navigator.geolocation.clearWatch(ME.watch); } catch (e) { /* gone */ } } ME.watch = null; }
+
+  // Compass
+  function onCompass(e) {
+    let h = null;
+    if (typeof e.webkitCompassHeading === "number" && !Number.isNaN(e.webkitCompassHeading)) {
+      if (typeof e.webkitCompassAccuracy === "number" && e.webkitCompassAccuracy < 0) return;   // iPhone: not calibrated
+      h = e.webkitCompassHeading;
+    } else if (e.absolute && typeof e.alpha === "number") h = 360 - e.alpha;
+    if (h == null) return;
+    const so = screen.orientation && typeof screen.orientation.angle === "number" ? screen.orientation.angle
+      : typeof window.orientation === "number" ? window.orientation : 0;
+    h = ((h + so) % 360 + 360) % 360;      // the top of the screen, not the top of the phone
+    ME.compass = ME.compass == null ? h : (ME.compass + turnBy(ME.compass, h) * 0.3 + 360) % 360;   // smooth the jitter
+    ME.compassAt = Date.now();
+    queueTurn();
+  }
+  function compassAttach() {
+    if (ME.compassOn || !ME.on || document.hidden) return;
+    ME.compassOn = true;
+    window.addEventListener("deviceorientationabsolute", onCompass);
+    window.addEventListener("deviceorientation", onCompass);
+  }
+  // ask = called from a tap. The iPhone only shows its Motion & Orientation question from a tap.
+  function compassOn(ask) {
+    const DOE = window.DeviceOrientationEvent;
+    if (ME.compassOn || !DOE) return;
+    if (typeof DOE.requestPermission !== "function") { compassAttach(); return; }
+    if (ME.compassOk) { compassAttach(); return; }
+    if (!ask) return;
+    let p;
+    try { p = DOE.requestPermission(); } catch (e) { return; }
+    Promise.resolve(p).then(r => {
+      ME.compassOk = r === "granted";
+      if (ME.compassOk) compassAttach();
+      else P.log("location", "Motion & Orientation wasn't allowed, so the arrow only turns while you're moving.");
+      notify();
+    }).catch(e => P.log("location", `Compass: ${(e && e.message) || e}`));
+  }
+  function compassOff() {
+    if (!ME.compassOn) return;
+    ME.compassOn = false;
+    window.removeEventListener("deviceorientationabsolute", onCompass);
+    window.removeEventListener("deviceorientation", onCompass);
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (!ME.on) return;
+    if (document.hidden) { watchOff(); compassOff(); }
+    else { watchOn(); compassOn(false); turn(); }
   });
+
+  function setFollow(on) {
+    on = !!on && ME.on;
+    if (on === ME.follow) return;
+    ME.follow = on;
+    if (on) {
+      ME.jump = true;
+      if (ME.fix) { centerOn(ME.fix, Math.max(map.getZoom(), 15)); ME.jump = false; }
+    }
+    notify();
+  }
+  M.track = {
+    state: () => {
+      const h = ME.on ? heading() : null;
+      return {
+        on: ME.on, follow: ME.follow, fix: ME.fix ? { lat: ME.fix.lat, lng: ME.fix.lng, acc: Math.round(ME.fix.acc), age: Date.now() - ME.fix.t } : null,
+        heading: h ? Math.round(h.deg) : null, source: h ? h.src : "", compass: ME.compassOn, compassOk: ME.compassOk,
+        shown: ME.shown, angle: ME.angle
+      };
+    },
+    start(o) {
+      o = o || {};
+      if (!map || !M.canLocate()) return false;
+      if (!ME.on) {
+        ME.on = true; ME.errors = 0;
+        watchOn();
+        ME.timer = setInterval(turn, 15000);
+      }
+      compassOn(!!o.ask);
+      if (o.follow) setFollow(true);
+      notify();
+      return true;
+    },
+    stop() {
+      ME.on = false; ME.follow = false; ME.jump = false;
+      watchOff(); compassOff();
+      clearInterval(ME.timer); cancelAnimationFrame(ME.tween);
+      if (meLayer && map) map.removeLayer(meLayer);
+      meLayer = meMarker = meCircle = null;
+      ME.fix = ME.shown = ME.anchor = null; ME.course = ME.compass = null; ME.moving = false; ME.movingAt = 0;
+      notify();
+    },
+    // The location button: off -> on and following -> (after you move the map) follow again -> off.
+    tap() {
+      if (!ME.on) { M.track.start({ follow: true, ask: true }); return "on"; }
+      if (!ME.follow) { compassOn(true); setFollow(true); return "follow"; }
+      M.track.stop();
+      return "off";
+    },
+    follow: setFollow
+  };
 
   M.zoom = d => { if (map) map.setZoom(map.getZoom() + d); };
 

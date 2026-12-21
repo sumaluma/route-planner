@@ -9,6 +9,7 @@
   --muted: #5b6676;
   --line: #dde3ea;
   --primary: #1f5bd8;
+  --me: #2a7cff;
   --primary-ink: #ffffff;
   --primary-soft: #e3ecfd;
   --good: #11804f;
@@ -88,6 +89,23 @@ a { color: var(--primary); }
 .mapctl .zoom { display: none; }
 .app[data-snap="full"] .mapctl { display: none; }
 @media (pointer: fine) { .mapctl .zoom { display: grid; } }
+/* Live location button: crosshair when off, blue arrow when on, filled when the map follows you */
+#locateBtn .ic-arrow { display: none; }
+#locateBtn:not([data-state="off"]) .ic-find { display: none; }
+#locateBtn:not([data-state="off"]) .ic-arrow { display: block; }
+#locateBtn[data-state="on"] { color: var(--me); }
+#locateBtn[data-state="follow"] { color: #fff; background: var(--me); }
+#locateBtn[data-state="follow"] .ic-arrow { fill: currentColor; }
+/* Your position on the map: an arrow pointing the way you're heading, or a dot when that isn't known */
+.leaflet-marker-icon.me { background: none; border: 0; pointer-events: none; }
+.me-rot { width: 40px; height: 40px; transition: transform 0.3s linear; will-change: transform; }
+.me svg { display: block; width: 40px; height: 40px; overflow: visible; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4)); }
+.me-arrow, .me-dot { fill: var(--me); stroke: #fff; stroke-width: 3; stroke-linejoin: round; }
+.me-dot { display: none; }
+.me.nohead .me-arrow { display: none; }
+.me.nohead .me-dot { display: block; }
+.me.stale .me-arrow, .me.stale .me-dot { fill: #8d96a5; }
+@media (prefers-reduced-motion: reduce) { .me-rot { transition: none; } }
 
 /* ---------- Pins ---------- */
 .pin-wrap { background: none; border: 0; }

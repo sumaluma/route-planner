@@ -1,4 +1,4 @@
-# Debug checklist: Install Route Planner v14.5 (Dec 21, 2026)
+# Debug checklist: Install Route Planner v14.6 (Dec 21, 2026)
 
 The same list is built into the app: open the route sheet, scroll to the bottom and tap **Debug checklist** (or Settings, Debug checklist).
 In the app, mark each item Pass, Fail or Skip, add a note, then tap **Copy report** and paste the report to Claude with the changes you want.
@@ -130,6 +130,10 @@ On paper: mark each box `[x]` pass, `[!]` fail (and say what happened), or `[-]`
 
 - [ ] **Drag, pinch to zoom, tap Fit.**  
   Should: The map moves smoothly; Fit shows all stops above the sheet.  
+  Note: 
+
+- [ ] **In the installed app, tap the location button (above Fit) and allow Location and Motion & Orientation. Then drive a short way.**  
+  Should: A blue arrow shows where you are and turns as you drive, and the map follows it. Drag the map and it stops following (tap the button to follow again); tap it while it's following to turn location off. Left on, the arrow comes back when you reopen the app.  
   Note: 
 
 - [ ] **Drag the sheet up and down, and tap its handle.**  

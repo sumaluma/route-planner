@@ -40,6 +40,7 @@
     ["pin-place", "Map", "Check 3 pins against the real addresses.", "Each pin is on the right street, near the right block."],
     ["pin-card", "Map", "Tap a pin.", "A card shows the customer, window, arrival, address, phone and buttons that work."],
     ["gestures", "Map", "Drag, pinch to zoom, tap Fit.", "The map moves smoothly; Fit shows all stops above the sheet."],
+    ["live-location", "Map", "In the installed app, tap the location button (above Fit) and allow Location and Motion & Orientation. Then drive a short way.", "A blue arrow shows where you are and turns as you drive, and the map follows it. Drag the map and it stops following (tap the button to follow again); tap it while it's following to turn location off. Left on, the arrow comes back when you reopen the app."],
     ["sheet", "Map", "Drag the sheet up and down, and tap its handle.", "It snaps to small, half and full height. The map stays usable when it's small."],
     ["unplaced", "Map", "Add a stop with a made-up address.", "It's listed under Not on the map with a Find button, and its drive times are marked as guesses."],
 
@@ -80,6 +81,14 @@
       return `${Math.round(n / 102.4) / 10} KB (${keys.join(", ") || "none"})`;
     } catch (e) { return "not available"; }
   }
+  function liveLocation() {
+    const M = RP.M;
+    if (!M || !M.canLocate()) return P.inClaude ? "not available inside Claude" : "not supported here";
+    const s = M.track.state();
+    if (!s.on) return "off";
+    const fix = s.fix ? `±${s.fix.acc} m, ${Math.round(s.fix.age / 1000)} s ago` : "no fix yet";
+    return `on, ${s.follow ? "following" : "not following"}, ${fix}, direction: ${s.source || "unknown"}, compass ${s.compass ? "on" : s.compassOk ? "allowed" : "not allowed yet"}`;
+  }
   D.diagnostics = async extra => {
     const sample = await P.samplePromise;
     const swCtl = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
@@ -95,6 +104,7 @@
       ["Saved data", storageUse()],
       ["Street data", addr],
       ["Built-in map", map],
+      ["Live location", liveLocation()],
       ["Screenshot reader", RP.S.ocrAvailable() ? (sample ? "Claude" : "on this phone (OCR)") : "not supported"]
     ];
     for (const [k, v] of Object.entries(extra || {})) rows.push([k, v]);

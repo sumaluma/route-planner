@@ -12,7 +12,7 @@ The same files run two ways:
 | Map | Built-in Florida map (Claude pages can't load street tiles) | Street map (OpenStreetMap or CARTO); built-in map when offline |
 | Finding addresses | Census street data, then Claude's estimate | Census street data, then OpenStreetMap lookup (address only) |
 | Works offline | No | Yes, after the first open |
-| Where am I button | No (Claude pages can't ask for location) | Yes |
+| Live location arrow | No (Claude pages can't ask for location) | Yes: a blue arrow that follows you and points the way you're driving |
 | Database (Quickbase) | No (Claude pages can't reach other websites) | Preview, see below |
 
 ## Put it on your iPhone as an app
@@ -24,6 +24,16 @@ The standalone app has to be served from an `https://` address. Any static host 
 3. **Cloudflare Pages**: create a project and upload this folder.
 
 Then on the iPhone: open the address in **Safari**, tap **Share**, **Add to Home Screen**, **Add**. Open it from the new icon once while online so it saves itself for offline use.
+
+### Live location
+
+The location button above **Fit** turns on a blue arrow that moves with you (installed app only). The iPhone asks for Location, then for Motion & Orientation (the compass). The arrow points along the GPS course while you drive, keeps that direction for 30 seconds when you stop at a light, then follows the compass. Without the compass it shows the way you last moved, and a dot when that's too old. The arrow turns gray after a minute with no GPS fix.
+
+- Off: tap to turn on; the map zooms to you and follows.
+- Following (filled button): drag the map, tap **Fit** or a stop, and it stops following. Tap again while following to turn location off.
+- On, not following (blue outline): tap to follow again.
+
+If it's left on, it comes back when you reopen the app, without following, so the day's route shows first. Tap the button to follow; that tap also asks for the compass again if the iPhone has forgotten. Location and compass are switched off while the app is in the background, to save battery.
 
 ### Calls and texts from the Claude version
 
@@ -99,6 +109,7 @@ node tests/e2e/flow.js                      # every main flow in a phone-sized b
 node tests/e2e/claude.js                    # inside-Claude mode with a stand-in for Claude (run after flow.js)
 node tests/e2e/sw.js                        # offline: reload with no connection
 node tests/e2e/contact.js                   # the Call / Text hand-off page
+node tests/e2e/location.js                  # live location arrow, with faked GPS and compass
 node tests/e2e/ocr-layouts.js [--show]      # screenshots of 7 card designs read on the phone, one job each
 node tests/e2e/live.js                      # the hosted copy on GitHub Pages (run after flow.js)
 ```

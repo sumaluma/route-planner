@@ -1,6 +1,6 @@
 /* Offline support for the installed app (not used inside Claude).
    Bump VERSION with every release so phones pick up the new files. */
-const VERSION = "rp-v14.5";
+const VERSION = "rp-v14.6";
 const SHELL = [
   "./", "index.html", "contact.html", "manifest.webmanifest", "css/app.css",
   "js/util.js", "js/platform.js", "js/geo.js", "js/parse.js", "js/plan.js", "js/sources.js", "js/map.js", "js/debug.js", "js/app.js",

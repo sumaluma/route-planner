@@ -6,6 +6,7 @@
 
   const KEY = "install-route-planner:v1";
   const DRAFT_KEY = "install-route-planner:draft";
+  const LOC_KEY = "install-route-planner:loc";   // live location left on, on this phone only
   const DEFAULTS = { perStop: 60, extraJob: 30, start: null, nav: "apple", tiles: "osm", parser: "auto" };
   const CHOICES = { nav: ["apple", "google", "waze"], tiles: ["osm", "carto", "builtin"], parser: ["auto", "local", "claude"] };
 
@@ -450,6 +451,14 @@
 
   // ---------- Toast ----------
   let toastTimer = null, toastFn = null;
+  function renderLocate(s) {
+    const b = $("locateBtn");
+    if (!b) return;
+    const mode = !s.on ? "off" : s.follow ? "follow" : "on";
+    b.dataset.state = mode;
+    b.setAttribute("aria-pressed", s.on ? "true" : "false");
+    b.setAttribute("aria-label", mode === "off" ? "Show where I am" : mode === "on" ? "Follow me on the map" : "Turn off my location");
+  }
   function toast(msg, fn, label) {
     $("toastMsg").textContent = msg;
     toastFn = fn || null;
@@ -1265,7 +1274,13 @@
       toast("Drag the pin to the right spot.");
     },
     fit: () => { state.fitNext = false; state.autoFit = true; M.fit(true, true); },
-    locate: () => { M.locateMe().catch(e => toast(e.message)); },
+    // Live location: off -> on and following you -> (after you move the map) follow again -> off.
+    locate: () => {
+      const r = M.track.tap();
+      if (r !== "off") { state.autoFit = false; state.fitNext = false; }
+      U.storage.setRaw(LOC_KEY, M.track.state().on ? "1" : "");
+      if (r === "off") toast("Live location is off.");
+    },
     "zoom-in": () => { state.autoFit = false; M.zoom(1); }, "zoom-out": () => { state.autoFit = false; M.zoom(-1); },
     "copy-backup": () => copyText(JSON.stringify(body()), "Backup copied. Paste it into Notes to keep it."),
     "download-backup": () => {
@@ -1493,7 +1508,13 @@ Customer asked for a call 30 minutes out.`;
         toast(`${st.last}'s pin moved. Drive times now use the new spot.`);
       },
       onBaseFallback: why => toast(why),
-      onUserMove: () => { state.autoFit = false; }
+      onUserMove: () => { state.autoFit = false; },
+      onTrack: renderLocate,
+      onTrackError: why => {
+        if (why !== "denied") return;
+        U.storage.setRaw(LOC_KEY, "");
+        toast("The iPhone didn't allow location. Turn it on in Settings → Privacy & Security → Location Services → Safari Websites, then tap the location button again.");
+      }
     });
     applySheet(null, false);
     renderAll();
@@ -1519,6 +1540,8 @@ Customer asked for a call 30 minutes out.`;
       }
     });
     $("locateBtn").hidden = !M.canLocate();
+    // Left on last time: the arrow comes back on its own (the map shows your stops until you tap the button).
+    if (M.canLocate() && U.storage.getRaw(LOC_KEY) === "1") M.track.start({ follow: false });
     P.onUpdateReady = () => toast("A new version is ready.", () => location.reload(), "Reload");
     P.registerSW();
     window.addEventListener("online", renderSave);
