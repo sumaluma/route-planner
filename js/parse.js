@@ -122,6 +122,15 @@
   };
 
   // ---------- Job type from the card heading ----------
+  // The card's Type field: what kind of visit it is ("Install", "Work Order"), shown on every stop.
+  X.jobKind = v => {
+    const t = U.str(v).replace(/\s+/g, " ");
+    if (!t || /^(type|status|store|n\/?a)$/i.test(t)) return "";
+    return t.toLowerCase().replace(/(^|[\s/-])([a-z])/g, (m, a, c) => a + c.toUpperCase());
+  };
+  // The appliance or trade, from the card heading ("APPL - DISHWASHERS" -> Dishwasher). The Type field is
+  // only used when there's no heading and it isn't a kind of visit.
+  const KIND_WORDS = /^(install(ation)?|re-?install|work\s*order|service( call)?|repair|warranty|return( trip)?|recall|call\s*back|measure|delivery|pick\s*up|removal|inspection)$/i;
   X.jobType = (heading, typeField) => {
     const h = U.str(heading).toUpperCase();
     const map = [
@@ -133,7 +142,7 @@
     for (const [re, name] of map) if (re.test(h)) return name;
     const tail = h.includes("-") ? h.split(/\s*[-–]\s*/).slice(1).join(" ") : h;
     const words = U.nameCase(tail).split(/\s+/).filter(Boolean).slice(0, 3).join(" ");
-    return words || U.str(typeField) || "Job";
+    return words || (KIND_WORDS.test(U.str(typeField)) ? "" : U.str(typeField)) || "Job";
   };
 
   // ---------- Town names for finishing a cut-off city ("SAINT P..." -> St. Petersburg) ----------
@@ -201,6 +210,7 @@
       client,
       last_name: U.nameCase(U.lastFrom(client)),
       job: X.jobType(heading, g("type")),
+      type: X.jobKind(g("type")),
       status: st ? st.replace(/\s+/g, " ") : "",
       day: U.cleanDay(g("day")),
       store: g("store").replace(/^#\s*/, ""),
@@ -243,7 +253,7 @@
   }
   // Fields a job has only once. Phones can come twice (home and mobile) and notes run over several lines.
   const ONCE = new Set(["client", "address", "day", "window", "store", "status", "type", "date", "haul"]);
-  const ONCE_VALUES = new Set(["address", "day", "window", "store", "status"]);
+  const ONCE_VALUES = new Set(["address", "day", "window", "store", "status", "type"]);
   const contLine = l => /,|\b\d{5}\b/.test(l) && !RX.phone.test(l);   // second line of an address
   // Cards whose heading didn't come through: a new job starts when a field it has only once comes round again.
   // Uses the labels when the text has them, else the values (when OCR dropped faint labels).
@@ -298,6 +308,7 @@
     if (RX.phone.test(v) && v.replace(RX.phone, "").trim().length < 6) return "phone";
     if (RX.address.test(v) && /[a-z]{2}/i.test(v)) return "address";
     if (RX.status.test(v)) return "status";
+    if (KIND_WORDS.test(v)) return "type";
     if (/^#?\s*\d{2,5}$/.test(v)) return "store";
     return "";
   }
@@ -305,7 +316,7 @@
   function fits(k, v) {
     const g = guessKind(v);
     if (k === "client") return !/\d/.test(v) && !g && /^[a-z][a-z.' -]+$/i.test(v) && v.split(/\s+/).length <= 5 ? 2 : 0;
-    if (k === "type") return !/\d/.test(v) && !g && v.split(/\s+/).length <= 2 ? 1 : 0;
+    if (k === "type") return g === "type" ? 2 : !/\d/.test(v) && !g && v.split(/\s+/).length <= 2 ? 1 : 0;
     if (k === "phone" || k === "mobile") return g === "phone" ? 2 : 0;
     if (g === k) return 2;
     return !g && VALID[k] && VALID[k](v) ? 1 : 0;
@@ -395,7 +406,10 @@
       const j = X.jobFromFields(f, b.heading);
       if (!j.client && !j.address) continue;
       // Overlapping screenshots repeat a job: keep one, with the fuller details.
-      const key = `${U.normAddr(j.address)}|${j.last_name.toLowerCase()}|${j.job.toLowerCase()}`;
+      let key = `${U.normAddr(j.address)}|${j.last_name.toLowerCase()}|${j.job.toLowerCase()}`;
+      // An Install and a Work Order for the same customer and appliance are two jobs, not a repeat.
+      const twin = seen.get(key);
+      if (twin && twin.type && j.type && twin.type.toLowerCase() !== j.type.toLowerCase()) key += "|" + j.type.toLowerCase();
       // (A piece with no name left over at the same address is part of that job too.)
       const sameCustomer = p => U.normAddr(p.address) === U.normAddr(j.address) && (!j.last_name || p.last_name.toLowerCase() === j.last_name.toLowerCase());
       const partOf = !b.heading && j.address ? jobs.find(sameCustomer) : null;
@@ -431,7 +445,7 @@
       const last = U.str(j.last_name) || U.lastFrom(client) || "Customer";
       const day = U.cleanDay(j.day);
       const key = (U.normAddr(address) || "no-address") + "|" + last.toLowerCase() + "|" + day;
-      const job = { type: U.str(j.job) || "Job", status: U.str(j.status), store: U.str(j.store), notes: U.str(j.notes), notesCut: !!j.notes_cut, haulaway: U.haulVal(j.haulaway) };
+      const job = { type: U.str(j.job) || "Job", kind: X.jobKind(j.type), status: U.str(j.status), store: U.str(j.store), notes: U.str(j.notes), notesCut: !!j.notes_cut, haulaway: U.haulVal(j.haulaway) };
       const start = U.parseTime(j.window_start), end = U.parseTime(j.window_end);
       let g = byKey.get(key);
       if (!g) {
@@ -485,6 +499,7 @@
 - "client": the customer's name, capitalized normally (e.g. "VIRGINIA MCCARTHY" becomes "Virginia McCarthy")
 - "last_name": the customer's last name, capitalized normally, without suffixes (e.g. "Lee A Crouch Jr" becomes "Crouch")
 - "job": a short job type ("Dishwasher" for APPL - DISHWASHERS, "Elec Cooking" for APPL - ELEC COOKING, "Plumbing" for PLUMB - GENERAL; otherwise a 1-3 word version of the card heading)
+- "type": the job's Type exactly as written on its card (for example "Install" or "Work Order"); "" if it isn't shown. Never guess it.
 - "status": the Status exactly as written on this job (e.g. "Scheduled", "Completed", "Left Message", "Pending"); "" if it isn't shown. Never guess it.
 - "day": the Day Of Week shown on this job, such as "Monday"; "" if it isn't shown
 - "store": the store number as text
@@ -501,11 +516,11 @@
 Also return "day": the day of the week the jobs are for, if it is shown; "project_count": the number in the "N PROJECTS" heading at the top of the list, or null if it isn't shown; and "kind": "list" if this is a list of jobs (several job cards, or an "N PROJECTS" heading), or "details" if it is the detail page of one or more single jobs (for example with their project items).
 
 Reply with only JSON in this shape:
-{"day": "Tuesday", "project_count": 8, "kind": "list", "jobs": [{"client": "", "last_name": "", "job": "", "status": "", "store": "", "window_start": "", "window_end": "", "phone": "", "mobile": "", "address": "", "address_cut": false, "notes": "", "notes_cut": false, "haulaway": null, "lat": 27.7, "lng": -82.6}]}`;
-  X.EXTRACT_PROMPT = `These images are screenshots of one installer's job list from a field-service app. Each card is one job. Screenshots can overlap, so a card may appear in two images: list each job once. Two cards with the same customer but different job types are separate jobs, so keep both. Read every card, including ones only partly visible at the top or bottom of a screenshot.
+{"day": "Tuesday", "project_count": 8, "kind": "list", "jobs": [{"client": "", "last_name": "", "job": "", "type": "", "status": "", "store": "", "window_start": "", "window_end": "", "phone": "", "mobile": "", "address": "", "address_cut": false, "notes": "", "notes_cut": false, "haulaway": null, "lat": 27.7, "lng": -82.6}]}`;
+  X.EXTRACT_PROMPT = `These images are screenshots of one installer's job list from a field-service app. Each card is one job. Screenshots can overlap, so a card may appear in two images: list each job once. Two cards with the same customer but different job types, or a different Type (such as an Install and a Work Order), are separate jobs, so keep both. Read every card, including ones only partly visible at the top or bottom of a screenshot.
 
 ${X.JOB_FIELDS}`;
-  X.TEXT_PROMPT = text => `Below is text from one installer's field-service app (Quickbase): either the job list, or the detail page of one or more single jobs including their project items, or both. It was copied either straight from the app or from screenshots with iPhone Live Text, so labels and their values may be out of order or split across lines, and where screenshots overlapped the same job may appear twice: list each job once. Each job starts with a heading such as "APPL - DISHWASHERS" and has fields such as Type, Status, Store #, Client Name, Home Phone, Mobile Phone, Day Of Week, Windows, Notes For The Installer and Installation Address. Two jobs with the same customer but different job types are separate jobs, so keep both.
+  X.TEXT_PROMPT = text => `Below is text from one installer's field-service app (Quickbase): either the job list, or the detail page of one or more single jobs including their project items, or both. It was copied either straight from the app or from screenshots with iPhone Live Text, so labels and their values may be out of order or split across lines, and where screenshots overlapped the same job may appear twice: list each job once. Each job starts with a heading such as "APPL - DISHWASHERS" and has fields such as Type, Status, Store #, Client Name, Home Phone, Mobile Phone, Day Of Week, Windows, Notes For The Installer and Installation Address. Two jobs with the same customer but different job types, or a different Type (such as an Install and a Work Order), are separate jobs, so keep both.
 
 ${X.JOB_FIELDS}
 

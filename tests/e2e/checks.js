@@ -24,7 +24,9 @@ const expect = (c, m) => { if (!c) throw new Error(m || 'expectation failed'); }
     expect(await page.locator('.tocheck, .flag, .checkjob').count() === 0, 'example shows checks');
   });
   await page.click('.topbar [data-act=import]');
-  await page.fill('#pasteBox', S.liveText);
+  // Okafor's job is a Work Order.
+  let nth = 0;
+  await page.fill('#pasteBox', S.liveText.replace(/^Install$/gm, m => (++nth === 2 ? 'Work Order' : m)));
   await page.click('#pasteForm button[type=submit]');
   await page.waitForFunction(() => !RP.app.state.example, null, { timeout: 5000 });
   await page.waitForTimeout(1500);
@@ -34,8 +36,38 @@ const expect = (c, m) => { if (!c) throw new Error(m || 'expectation failed'); }
     expect(s.every(x => x.geo === 'street' || x.geo === 'grid'), JSON.stringify(s.map(x => x.geo)));
     expect(await page.locator('.tocheck').count() === 0, await page.locator('.tocheck').count() && await page.textContent('.tocheck'));
   });
+  await step('every stop shows its Type: Install, Work Order', async () => {
+    const tags = await page.evaluate(() => [...document.querySelectorAll('.stop .who small .kind')].map(k => k.className + ':' + k.textContent));
+    expect(JSON.stringify(tags) === '["kind inst:Install","kind wo:Work Order"]', JSON.stringify(tags));
+    expect(await page.locator('.card.next .chip.kind.inst').textContent() === 'Install', 'no Type chip on the next stop');
+    expect(/Next: Rivera\s*Install ·/.test(await page.textContent('.sheet-head')), await page.textContent('.sheet-head'));
+    const text = await page.evaluate(() => RP.app.routeText());
+    expect(/Okafor[^\n]*\n[^\n]*Work Order · Elec Cooking/.test(text), text);
+  });
+  await step('the edit form has the Type, and changing it sticks', async () => {
+    const id = (await stops())[1].id;
+    await page.click(`.stop[data-stop="${id}"] .stop-main`);
+    await page.click(`.stop[data-stop="${id}"] [data-act=edit]`);
+    await page.waitForSelector('#stopForm');
+    expect(await page.inputValue('#f-kind') === 'Work Order', await page.inputValue('#f-kind'));
+    await page.fill('#f-kind', 'Install');
+    await page.click('#stopForm button[type=submit]');
+    await page.waitForTimeout(300);
+    expect((await stops())[1].jobs[0].kind === 'Install', 'not saved');
+    await page.click(`.stop[data-stop="${id}"] [data-act=edit]`);
+    await page.fill('#f-kind', 'Work Order');
+    await page.click('#stopForm button[type=submit]');
+    await page.waitForTimeout(300);
+    await page.click(`.stop[data-stop="${id}"] .stop-main`);   // close it again
+  });
+  await step('a job whose Type wasn\'t read is flagged', async () => {
+    await misread(0, { jobs: [{ type: 'Dishwasher', kind: '', status: 'Scheduled', store: '740' }] });
+    expect(/Type: No Type \(Install, Work Order…\)/.test(await page.textContent('.card.next .checkjob')), await page.textContent('.card.next .checkjob'));
+    await misread(0, { jobs: [{ type: 'Dishwasher', kind: 'Install', status: 'Scheduled', store: '740' }] });
+    expect(await page.locator('.tocheck').count() === 0, 'still flagged');
+  });
   await step('misread fields: flagged in a summary, on the row and on the pin', async () => {
-    await misread(1, { phone: '', mobile: '', address: '200 Central Ave, St. Petersburg, FL 83701', jobs: [{ type: 'Dishwasher', status: '', store: '1190' }] });
+    await misread(1, { phone: '', mobile: '', address: '200 Central Ave, St. Petersburg, FL 83701', jobs: [{ type: 'Dishwasher', kind: 'Work Order', status: '', store: '1190' }] });
     const txt = await page.textContent('.tocheck');
     expect(/1 job to check/.test(txt) && /Okafor/.test(txt), txt);
     expect(JSON.stringify(await flags()) === '["Okafor"]', JSON.stringify(await flags()));

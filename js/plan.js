@@ -192,8 +192,10 @@
     }
     // Jobs
     const jobs = st.jobs || [];
+    const kindless = jobs.filter(j => "kind" in j && !U.str(j.kind));   // jobs saved before Types were read have no "kind"
+    if (kindless.length) add("job-kind", "kind", "warn", jobs.length > 1 ? `No Type (Install, Work Order…) for ${kindless.map(j => j.type || "a job").join(", ")}.` : "No Type (Install, Work Order…).", jobs.map(j => j.kind).join("+"));
     const types = jobs.map(j => U.str(j.type)).filter(t => t && t !== "Job");
-    if (!types.length) add("job-type", "job", "warn", "No job type.", jobs.map(j => j.type).join("+"));
+    if (!types.length) add("job-type", "job", "warn", "The job (like Dishwasher) isn't known.", jobs.map(j => j.type).join("+"));
     const unread = jobs.filter(j => L.jobSched(j) === "unknown");
     if (unread.length) add("job-status", "status", "warn", jobs.length > 1 ? `Status wasn't read for ${unread.map(j => j.type || "a job").join(", ")}.` : "The job status wasn't read.", jobs.map(j => j.status).join("+"));
     const stores = jobs.map(j => U.str(j.store)).filter(Boolean);

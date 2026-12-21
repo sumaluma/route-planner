@@ -25,9 +25,13 @@ The standalone app has to be served from an `https://` address. Any static host 
 
 Then on the iPhone: open the address in **Safari**, tap **Share**, **Add to Home Screen**, **Add**. Open it from the new icon once while online so it saves itself for offline use.
 
+### Job Type
+
+Each job's **Type** from the job list (Install, Work Order...) is shown on every stop: a tag before the window in the stop list (blue for Install, purple for Work Order), a chip on the next-stop card and the map pin's card, in the header, and in Copy route. An Install and a Work Order for the same customer are kept as two jobs. Edit has a Type field. A job whose Type wasn't read is listed as a job to check.
+
 ### Jobs to check
 
-After a route is built, every job is checked field by field: name, time window, address, where its pin landed, phone, job type, status and store number. Anything the app isn't sure about (a ZIP that isn't in Florida, a house number with a letter in it, a pin outside the address's ZIP or a block or two off, a window that ends before it starts, a short phone number, a status that wasn't read...) marks the job **Check**: on the stop, with a **!** on its map pin, and in a **jobs to check** card at the top of the sheet.
+After a route is built, every job is checked field by field: name, time window, address, where its pin landed, phone, Type, job, status and store number. Anything the app isn't sure about (a ZIP that isn't in Florida, a house number with a letter in it, a pin outside the address's ZIP or a block or two off, a window that ends before it starts, a short phone number, a status that wasn't read...) marks the job **Check**: on the stop, with a **!** on its map pin, and in a **jobs to check** card at the top of the sheet.
 
 - **Edit job** opens the job with the doubtful fields marked and the reason under each. The form has every field, including Status and Store #. Saving it counts as checking what it showed.
 - **Move pin** / **Place on map** puts the pin where the house really is.

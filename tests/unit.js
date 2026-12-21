@@ -197,6 +197,38 @@ t("job checks: Looks right covers only the value it was about", () => {
   st.ok = []; st.end = 480; st.start = 720;
   assert.ok(L.issues(Object.assign({}, st, { ok: L.issues(st, { all: true }).map(i => i.key) })).some(i => i.code === "win-order"), "a must-fix doubt can't be confirmed away");
 });
+t("job Type (Install, Work Order) is read in every card design", () => {
+  for (const name of ["liveText", "valuesOnly", "nameTitle", "grid", "rows", "icons"]) {
+    let n = 0;
+    const text = S[name].replace(/\bInstall\b(?! Address)(?!ation)/g, m => (++n === 2 ? "Work Order" : m));
+    const d = X.readText(text);
+    assert.deepEqual(d.jobs.slice(0, 2).map(j => j.type), ["Install", "Work Order"], name + ": " + JSON.stringify(d.jobs.map(j => [j.last_name, j.type])));
+    const { stops } = X.buildStops(d);
+    const okafor = stops.find(s => s.last === "Okafor");
+    assert.equal(okafor.jobs[0].kind, "Work Order", name);
+  }
+  assert.equal(X.jobKind("WORK ORDER"), "Work Order");
+  assert.equal(X.jobKind("install"), "Install");
+  assert.equal(X.jobKind("Status"), "", "a label isn't a Type");
+});
+t("an Install and a Work Order for the same customer are two jobs", () => {
+  const card = kind => `APPL - DISHWASHERS\nType\n${kind}\nStatus\nScheduled\nClient Name\nANA RIVERA\nHome Phone\n(727) 555-0141\nWindows\n8AM-12PM\nInstallation Address\n600 2ND AVE NE, SAINT PETERSBURG, FL 33701`;
+  const d = X.readText(card("Install") + "\n" + card("Work Order"));
+  assert.deepEqual(d.jobs.map(j => j.type), ["Install", "Work Order"]);
+  const again = X.readText(card("Install") + "\n" + card("Install"));
+  assert.equal(again.jobs.length, 1, "the same card twice (overlapping screenshots) is still one job");
+  const { stops } = X.buildStops(d);
+  assert.equal(stops.length, 1); assert.deepEqual(stops[0].jobs.map(j => j.kind), ["Install", "Work Order"]);
+});
+t("job checks: a job with no Type is flagged, older saved jobs aren't", () => {
+  const st = { last: "Rivera", start: 480, end: 720, address: "600 2nd Ave NE, St. Petersburg, FL 33701", phone: "(727) 555-0141", lat: 27.77, lng: -82.63, geo: "street",
+    jobs: [{ type: "Dishwasher", kind: "", status: "Scheduled", store: "1190" }] };
+  assert.deepEqual(L.issues(st).map(i => i.code), ["job-kind"]);
+  st.jobs[0].kind = "Work Order";
+  assert.deepEqual(L.issues(st).map(i => i.code), []);
+  delete st.jobs[0].kind;
+  assert.deepEqual(L.issues(st).map(i => i.code), [], "saved before Types were read");
+});
 t("expectedCount", () => { assert.equal(X.expectedCount({ project_count: null }, "8 PROJECTS\n..."), 8); });
 
 console.log(`${n - failed}/${n} passed`);

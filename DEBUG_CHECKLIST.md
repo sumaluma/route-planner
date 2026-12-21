@@ -1,4 +1,4 @@
-# Debug checklist: Install Route Planner v14.7 (Dec 21, 2026)
+# Debug checklist: Install Route Planner v14.8 (Dec 21, 2026)
 
 The same list is built into the app: open the route sheet, scroll to the bottom and tap **Debug checklist** (or Settings, Debug checklist).
 In the app, mark each item Pass, Fail or Skip, add a note, then tap **Copy report** and paste the report to Claude with the changes you want.
@@ -60,6 +60,10 @@ On paper: mark each box `[x]` pass, `[!]` fail (and say what happened), or `[-]`
 
 - [ ] **Type in the paste box, close the app, open it again.**  
   Should: Your text is still in the box.  
+  Note: 
+
+- [ ] **Build a route that has a Work Order in it, then look at the stop list and the next-stop card.**  
+  Should: Every stop shows its Type from the job list (an INSTALL or WORK ORDER tag) before its window, and the Type is a chip on the cards. Edit shows and changes it.  
   Note: 
 
 - [ ] **After building a route, look for jobs marked Check: on the stop, on its map pin (!) and in the jobs-to-check card at the top.**  

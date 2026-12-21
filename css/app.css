@@ -10,6 +10,7 @@
   --line: #dde3ea;
   --primary: #1f5bd8;
   --me: #2a7cff;
+  --wo: #6a35c9; --wo-soft: #efe7fd;
   --primary-ink: #ffffff;
   --primary-soft: #e3ecfd;
   --good: #11804f;
@@ -37,7 +38,7 @@
   :root:not([data-theme="light"]) {
     --bg: #0d1218; --surface: #161d26; --surface-2: #1d2631; --ink: #e9eef4; --muted: #9aa6b5; --line: #2a3542;
     --primary: #5b8df5; --primary-ink: #06122b; --primary-soft: #1a2944;
-    --good: #43c486; --good-ink: #04140b; --good-soft: #15301f; --amber: #f3b24a; --amber-soft: #3a2b12; --red: #f08a80; --red-soft: #3e1f1c;
+    --good: #43c486; --good-ink: #04140b; --good-soft: #15301f; --amber: #f3b24a; --amber-soft: #3a2b12; --red: #f08a80; --red-soft: #3e1f1c; --wo: #b99cff; --wo-soft: #2b2142;
     --water: #0e1b24; --land: #1a2028; --road: #343b44; --road-major: #8a6a2a; --done-line: #5d6672; --route-halo: #0d1218;
     --shadow: 0 6px 24px rgba(0, 0, 0, 0.5); --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.5);
   }
@@ -46,7 +47,7 @@
   color-scheme: dark;
   --bg: #0d1218; --surface: #161d26; --surface-2: #1d2631; --ink: #e9eef4; --muted: #9aa6b5; --line: #2a3542;
   --primary: #5b8df5; --primary-ink: #06122b; --primary-soft: #1a2944;
-  --good: #43c486; --good-ink: #04140b; --good-soft: #15301f; --amber: #f3b24a; --amber-soft: #3a2b12; --red: #f08a80; --red-soft: #3e1f1c;
+  --good: #43c486; --good-ink: #04140b; --good-soft: #15301f; --amber: #f3b24a; --amber-soft: #3a2b12; --red: #f08a80; --red-soft: #3e1f1c; --wo: #b99cff; --wo-soft: #2b2142;
   --water: #0e1b24; --land: #1a2028; --road: #343b44; --road-major: #8a6a2a; --done-line: #5d6672; --route-halo: #0d1218;
   --shadow: 0 6px 24px rgba(0, 0, 0, 0.5); --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.5);
 }
@@ -284,6 +285,11 @@ a { color: var(--primary); }
 .dayswitch { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
 .sheet-foot { display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; }
 .foot { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; color: var(--muted); padding: 6px 2px 0; }
+/* The Type of each job (Install, Work Order...): a tag on the stop row, a chip on cards */
+.kind { display: inline-block; margin-right: 6px; padding: 0 7px; border-radius: 6px; font: 700 0.75rem/1.55 var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; vertical-align: 1px; background: var(--surface-2); color: var(--ink); }
+.kind.inst, .chip.kind.inst { background: var(--primary-soft); color: var(--primary); border-color: transparent; }
+.kind.wo, .chip.kind.wo { background: var(--wo-soft); color: var(--wo); border-color: transparent; }
+.chip.kind { font-weight: 700; }
 /* Jobs the app isn't sure about: a box with the reasons and Edit, a flag on the row, a badge on the pin */
 .checkjob { background: var(--amber-soft); border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
 .checkjob.bad { background: var(--red-soft); }

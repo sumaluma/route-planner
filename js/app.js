@@ -14,12 +14,12 @@
   const EXAMPLE = {
     day: "Example",
     stops: [
-      { last: "Rivera", client: "Ana Rivera", start: 480, end: 720, address: "600 2nd Ave NE, St. Petersburg, FL 33701", phone: "(727) 555-0141", lat: 27.7735, lng: -82.6225, jobs: [{ type: "Dishwasher", status: "Scheduled", store: "740", notes: "" }] },
-      { last: "Okafor", client: "Daniel Okafor", start: 540, end: 720, address: "1825 4th St N, St. Petersburg, FL 33704", phone: "(727) 555-0187", lat: 27.7905, lng: -82.6388, jobs: [{ type: "Elec Cooking", status: "Scheduled", store: "740", notes: "Customer asked for a call 30 minutes out." }] },
-      { last: "Lindqvist", client: "Maria Lindqvist", start: 600, end: 780, address: "1 Tropicana Dr, St. Petersburg, FL 33705", phone: "(727) 555-0122", lat: 27.7683, lng: -82.6534, jobs: [{ type: "Dishwasher", status: "Scheduled", store: "740", notes: "" }, { type: "Elec Cooking", status: "Scheduled", store: "740", notes: "" }] },
-      { last: "Baptiste", client: "Paul Baptiste", start: 660, end: 900, address: "5500 Shore Blvd S, Gulfport, FL 33707", phone: "(727) 555-0163", lat: 27.7365, lng: -82.7072, addressCut: true, jobs: [{ type: "Dishwasher", status: "Scheduled", store: "1190", notes: "", haulaway: true }] },
-      { last: "Moreau", client: "Claire Moreau", start: 720, end: 960, address: "1000 Gulf Way, St Pete Beach, FL 33706", phone: "(727) 555-0109", lat: 27.694, lng: -82.7385, jobs: [{ type: "Elec Cooking", status: "Left Message", store: "1190", notes: "" }] },
-      { last: "Tanaka", client: "Ken Tanaka", start: 840, end: 1080, address: "101 Central Park Dr, Largo, FL 33771", phone: "(727) 555-0175", lat: 27.9155, lng: -82.782, jobs: [{ type: "Dishwasher", status: "Scheduled", store: "1190", notes: "" }] }
+      { last: "Rivera", client: "Ana Rivera", start: 480, end: 720, address: "600 2nd Ave NE, St. Petersburg, FL 33701", phone: "(727) 555-0141", lat: 27.7735, lng: -82.6225, jobs: [{ kind: "Install", type: "Dishwasher", status: "Scheduled", store: "740", notes: "" }] },
+      { last: "Okafor", client: "Daniel Okafor", start: 540, end: 720, address: "1825 4th St N, St. Petersburg, FL 33704", phone: "(727) 555-0187", lat: 27.7905, lng: -82.6388, jobs: [{ kind: "Install", type: "Elec Cooking", status: "Scheduled", store: "740", notes: "Customer asked for a call 30 minutes out." }] },
+      { last: "Lindqvist", client: "Maria Lindqvist", start: 600, end: 780, address: "1 Tropicana Dr, St. Petersburg, FL 33705", phone: "(727) 555-0122", lat: 27.7683, lng: -82.6534, jobs: [{ kind: "Work Order", type: "Dishwasher", status: "Scheduled", store: "740", notes: "" }, { type: "Elec Cooking", status: "Scheduled", store: "740", notes: "" }] },
+      { last: "Baptiste", client: "Paul Baptiste", start: 660, end: 900, address: "5500 Shore Blvd S, Gulfport, FL 33707", phone: "(727) 555-0163", lat: 27.7365, lng: -82.7072, addressCut: true, jobs: [{ kind: "Install", type: "Dishwasher", status: "Scheduled", store: "1190", notes: "", haulaway: true }] },
+      { last: "Moreau", client: "Claire Moreau", start: 720, end: 960, address: "1000 Gulf Way, St Pete Beach, FL 33706", phone: "(727) 555-0109", lat: 27.694, lng: -82.7385, jobs: [{ kind: "Install", type: "Elec Cooking", status: "Left Message", store: "1190", notes: "" }] },
+      { last: "Tanaka", client: "Ken Tanaka", start: 840, end: 1080, address: "101 Central Park Dr, Largo, FL 33771", phone: "(727) 555-0175", lat: 27.9155, lng: -82.782, jobs: [{ kind: "Install", type: "Dishwasher", status: "Scheduled", store: "1190", notes: "" }] }
     ]
   };
   const cloneExample = () => ({
@@ -96,6 +96,27 @@
   const navApp = () => state.settings.nav;
   const navTo = a => U.nav.to(navApp(), a);
   const jobTypes = st => [...new Set((st.jobs || []).map(j => j.type).filter(Boolean))];
+  // The Type of each job from the job list: Install, Work Order...
+  const jobKinds = st => [...new Set((st.jobs || []).map(j => U.str(j.kind)).filter(Boolean))];
+  const kindCls = k => (/work\s*order/i.test(k) ? "wo" : /install/i.test(k) ? "inst" : "other");
+  const kindTag = k => (k ? `<span class="kind ${kindCls(k)}">${esc(k)}</span>` : "");
+  // "Work Order · Dishwasher"; per job when a stop's jobs are of different Types.
+  function jobLine(st) {
+    const jobs = st.jobs || [], kinds = jobKinds(st), types = jobTypes(st).filter(t => t !== "Job");
+    if (kinds.length > 1) return jobs.map(j => `${U.str(j.kind) || "Type ?"}${j.type && j.type !== "Job" ? " " + j.type : ""}`).join(" + ");
+    return [kinds[0], types.join(" + ")].filter(Boolean).join(" · ");
+  }
+  // A stop row: the Type tag, the window, then the job.
+  function rowLineHTML(st) {
+    const k = jobKinds(st), t = jobTypes(st).filter(x => x !== "Job");
+    if (k.length > 1) return `${esc(winLabel(st))} · ${jobLineHTML(st)}`;
+    return `${kindTag(k[0])}${esc(winLabel(st))}${t.length ? " · " + esc(t.join(" + ")) : ""}`;
+  }
+  function jobLineHTML(st) {
+    const jobs = st.jobs || [], kinds = jobKinds(st), types = jobTypes(st).filter(t => t !== "Job");
+    if (kinds.length > 1) return jobs.map(j => `${kindTag(U.str(j.kind))}${j.type && j.type !== "Job" ? esc(j.type) : ""}`).join(" + ");
+    return `${kindTag(kinds[0])}${esc(types.join(" + "))}`;
+  }
 
   const I = {
     plus: '<path d="M12 5v14M5 12h14"/>',
@@ -127,7 +148,7 @@
   const locatingNow = st => !!state.locating[st.id] || (!U.validLatLng(st.lat, st.lng) && !!st.address && !geoTried.has(st.id));
   const checked = st => !!st && !state.example && !st.done && state.route.stops.includes(st);
   const issuesFor = (st, all) => (checked(st) ? Plan.issues(st, { locating: locatingNow(st), far: farNow.has(st), all }) : []);
-  const FIELD_NAMES = { last: "Name", window: "Window", address: "Address", pin: "Map pin", phone: "Phone", job: "Job type", status: "Status", store: "Store" };
+  const FIELD_NAMES = { last: "Name", window: "Window", address: "Address", pin: "Map pin", phone: "Phone", kind: "Type", job: "Job", status: "Status", store: "Store" };
   function checkBox(st) {
     const list = issuesFor(st);
     if (!list.length) return "";
@@ -154,6 +175,7 @@
   function chipsFor(st, opts = {}) {
     const out = [];
     const jobs = st.jobs || [], multi = jobs.length > 1;
+    if (opts.kinds !== false) for (const k of jobKinds(st)) out.push(`<span class="chip kind ${kindCls(k)}">${esc(k)}</span>`);
     if (opts.types !== false) for (const t of jobTypes(st)) out.push(`<span class="chip">${esc(t)}</span>`);
     if (opts.store) for (const s of [...new Set(jobs.map(j => j.store).filter(Boolean))]) out.push(`<span class="chip">Store ${esc(s)}</span>`);
     for (const j of jobs) {
@@ -253,7 +275,7 @@
 
     // Header: always visible, even with the sheet pulled down.
     h += `<div class="sheet-head">
-      <div class="sh-title">${nextIdx >= 0 ? `Next: ${esc(stops[nextIdx].last)} <span>${esc(winLabel(stops[nextIdx]))} · arrive ~${U.fmt(plans[nextIdx].arrive)}</span>` : stops.length ? "All stops finished" : "No stops yet"}</div>
+      <div class="sh-title">${nextIdx >= 0 ? `Next: ${esc(stops[nextIdx].last)} <span>${jobKinds(stops[nextIdx]).length ? esc(jobKinds(stops[nextIdx]).join(" + ")) + " · " : ""}${esc(winLabel(stops[nextIdx]))} · arrive ~${U.fmt(plans[nextIdx].arrive)}</span>` : stops.length ? "All stops finished" : "No stops yet"}</div>
       <div class="sh-sub">${stops.length ? `${stops.length} stop${stops.length > 1 ? "s" : ""} · ${doneCount} done${lastPlan ? ` · finish ~${U.fmt(lastPlan.depart)}` : ""}${lateCount ? ` · <b class="late">${lateCount} late</b>` : ""}` : "Tap Add jobs to start"}</div>
     </div>`;
 
@@ -375,13 +397,13 @@
       h += `<li class="${cls}" data-stop="${esc(st.id)}">
         <button class="stop-main" type="button" data-act="toggle" data-id="${esc(st.id)}" aria-expanded="${open}">
           <span class="badge ${st.failed ? "failed" : st.done ? "done" : ""}">${st.failed ? icon("x") : st.done ? icon("check") : i + 1}</span>
-          <span class="who"><b>${esc(st.last)}${doubt ? ` <em class="flag ${doubt}">${icon("alert")}Check</em>` : ""}</b><small>${esc(winLabel(st))}${jobTypes(st).length ? " · " + esc(jobTypes(st).join(" + ")) : ""}</small></span>
+          <span class="who"><b>${esc(st.last)}${doubt ? ` <em class="flag ${doubt}">${icon("alert")}Check</em>` : ""}</b><small>${rowLineHTML(st)}</small></span>
           <span class="when">${st.done ? `<small>${st.failed ? "Not done" : "Done"}</small><b>${st.doneAt != null ? U.fmt(st.doneAt) : ""}</b>` : `<small>arrive</small><b>${U.fmt(p.arrive)}</b>`}${!st.done && p.late > 0 ? `<i class="late">late ${U.dur(p.late)}</i>` : ""}</span>
           ${Plan.haulOf(st) === true && !st.done ? `<span class="dot haul" title="Haul away"></span>` : ""}
         </button>
         ${open ? `<div class="stop-more">
           ${i === nextIdx ? "" : checkBox(st)}
-          <div class="chips">${statusChip(st, p)}${chipsFor(st, { full: true, store: true, types: false })}</div>
+          <div class="chips">${statusChip(st, p)}${chipsFor(st, { full: true, store: true, types: false, kinds: false })}</div>
           ${st.address ? `<a class="addr" href="${esc(navTo(st.address))}" target="_blank" rel="noopener">${icon("pin")}${esc(st.address)}</a>` : `<p class="help">No address</p>`}
           ${phoneBlock(st)}
           ${notesBlock(st)}
@@ -947,6 +969,8 @@
     for (const d of doubts || []) { const f = d.field === "pin" ? "address" : d.field; (by[f] = by[f] || []).push(d); }
     const mark = f => (by[f] ? " needs-check" : "");
     const why = f => (by[f] ? `<small class="why">${icon("alert")}${by[f].map(d => esc(d.text)).join(" ")}${by[f].some(d => d.field === "pin") ? " Or close this and use Move pin." : ""}</small>` : "");
+    const allJobs = state.route.stops.concat(state.route.extras || []).flatMap(s => s.jobs || []);
+    const kindsSeen = [...new Set(["Install", "Work Order"].concat(allJobs.map(j => U.str(j.kind)).filter(Boolean)))];
     const seen = [...new Set(["Scheduled"].concat(state.route.stops.concat(state.route.extras || []).flatMap(s => (s.jobs || []).map(j => U.str(j.status))).filter(Boolean)))];
     return `
       <div class="field${mark("last")}"><label for="f-last">Customer last name</label><input id="f-last" name="last" value="${esc(v.last)}" autocomplete="off" required ${st ? "" : "autofocus"}>${why("last")}</div>
@@ -957,15 +981,17 @@
       <div class="field${mark("address")}"><label for="f-addr">Address</label><input id="f-addr" name="address" value="${esc(v.address)}" autocomplete="off" placeholder="600 2nd Ave NE, St. Petersburg, FL 33701">${why("address")}</div>
       <div class="field${mark("phone")}"><label for="f-phone">Phone</label><input id="f-phone" name="phone" type="tel" value="${esc(v.mobile || v.phone || "")}" autocomplete="off">${why("phone")}</div>
       <div class="grid2">
-        <div class="field${mark("job")}"><label for="f-job">Job type</label><input id="f-job" name="job" value="${esc(st ? perJob(jobs.map(j => j.type)) : "")}" autocomplete="off" placeholder="Dishwasher"></div>
-        <div class="field${mark("status")}"><label for="f-status">Status</label><input id="f-status" name="status" list="statusList" value="${esc(st ? perJob(jobs.map(j => j.status), true) : "Scheduled")}" autocomplete="off"></div>
-      </div>${why("job")}${why("status")}
-      <datalist id="statusList">${seen.map(x => `<option value="${esc(x)}">`).join("")}</datalist>
+        <div class="field${mark("kind")}"><label for="f-kind">Type</label><input id="f-kind" name="kind" list="kindList" value="${esc(st ? perJob(jobs.map(j => j.kind), true) : "")}" autocomplete="off" placeholder="Install or Work Order"></div>
+        <div class="field${mark("job")}"><label for="f-job">Job</label><input id="f-job" name="job" value="${esc(st ? perJob(jobs.map(j => j.type)) : "")}" autocomplete="off" placeholder="Dishwasher"></div>
+      </div>${why("kind")}${why("job")}
+      <datalist id="kindList">${kindsSeen.map(x => `<option value="${esc(x)}">`).join("")}</datalist>
       <div class="grid2">
+        <div class="field${mark("status")}"><label for="f-status">Status</label><input id="f-status" name="status" list="statusList" value="${esc(st ? perJob(jobs.map(j => j.status), true) : "Scheduled")}" autocomplete="off"></div>
         <div class="field${mark("store")}"><label for="f-store">Store #</label><input id="f-store" name="store" inputmode="numeric" value="${esc(st ? perJob(jobs.map(j => j.store), true) : "")}" autocomplete="off"></div>
-        <div class="field"><label for="f-haul">Haul away</label><select id="f-haul" name="haul"><option value="" ${h == null ? "selected" : ""}>Not known</option><option value="yes" ${h === true ? "selected" : ""}>Yes</option><option value="no" ${h === false ? "selected" : ""}>No</option></select></div>
-      </div>${why("store")}
-      ${jobs.length > 1 ? `<p class="help">This stop has ${jobs.length} jobs. Separate their types, statuses and store numbers with +, in the same order.</p>` : ""}
+      </div>${why("status")}${why("store")}
+      <datalist id="statusList">${seen.map(x => `<option value="${esc(x)}">`).join("")}</datalist>
+      <div class="field"><label for="f-haul">Haul away</label><select id="f-haul" name="haul"><option value="" ${h == null ? "selected" : ""}>Not known</option><option value="yes" ${h === true ? "selected" : ""}>Yes</option><option value="no" ${h === false ? "selected" : ""}>No</option></select></div>
+      ${jobs.length > 1 ? `<p class="help">This stop has ${jobs.length} jobs. Separate their Types, jobs, statuses and store numbers with +, in the same order.</p>` : ""}
       <div class="field"><label for="f-notes">Notes</label><textarea id="f-notes" name="notes" rows="3">${esc(notes)}</textarea></div>`;
   }
   function stopFormHTML(st) {
@@ -1207,7 +1233,7 @@
     const r = state.route, plans = plan(r.stops);
     const lines = [`${r.day ? r.day + " route" : "Route"} (${r.stops.length} stops)`];
     r.stops.forEach((st, i) => {
-      const jobs = jobTypes(st).join(" + "), ph = st.mobile || st.phone;
+      const jobs = jobLine(st), ph = st.mobile || st.phone;
       lines.push(`${i + 1}. ${st.last}: ${winLabel(st)}${st.failed ? " (not completed)" : st.done ? " (done)" : ` · arrive ~${U.fmt(plans[i].arrive)}`}`);
       lines.push(`   ${st.address}${ph ? " · " + ph : ""}${jobs ? " · " + jobs : ""}${Plan.haulOf(st) ? " · Haul away" : ""}`);
     });
@@ -1478,12 +1504,12 @@
     const address = str(fd.get("address"));
     const start = U.parseTime(fd.get("start")), end = U.parseTime(fd.get("end"));
     const phone = str(fd.get("phone")), jobTxt = str(fd.get("job")), notes = str(fd.get("notes"));
-    const statuses = splitPlus(str(fd.get("status"))), stores = splitPlus(str(fd.get("store")));
+    const statuses = splitPlus(str(fd.get("status"))), stores = splitPlus(str(fd.get("store"))), kinds = splitPlus(str(fd.get("kind")));
     const haul = { yes: true, no: false }[fd.get("haul")];
     if (form.dataset.form === "add") {
       if (state.example) { state.route = { day: U.todayName(), stops: [], extras: [], createdAt: Date.now() }; state.example = false; state.fitNext = true; }
       const st = { id: U.mkId(), last, client: last, start, end, address, addressCut: false, phone, mobile: "", lat: null, lng: null, geo: null,
-        jobs: [{ type: jobTxt || "Job", status: statuses[0] || "", store: stores[0] || "", notes, notesCut: false, haulaway: haul == null ? null : haul }], done: false, doneAt: null };
+        jobs: [{ type: jobTxt || "Job", kind: kinds[0] || "", status: statuses[0] || "", store: stores[0] || "", notes, notesCut: false, haulaway: haul == null ? null : haul }], done: false, doneAt: null };
       G.applyGrid(st);
       state.route.stops.push(st);
       save(); closeDialog(); renderAll();
@@ -1505,6 +1531,7 @@
     }
     if (!(st.jobs || []).length && (statuses.length || stores.length)) st.jobs = [{ type: "Job", status: "", store: "", notes: "", notesCut: false }];
     (st.jobs || []).forEach((j, k) => {
+      j.kind = kinds.length ? kinds[Math.min(k, kinds.length - 1)] : "";
       j.status = statuses.length ? statuses[Math.min(k, statuses.length - 1)] : "";
       j.store = stores.length ? stores[Math.min(k, stores.length - 1)] : "";
     });
