@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Call or text</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1f5bd8">
+<!--
+  Hand-off page for Call and Text inside Claude. The Claude iPhone app won't open phone or text
+  links from a page, but it does open web links, and Safari shows the normal call pop-up from here.
+  Links look like  contact.html#call/+17275550187  or  contact.html#text/+17275550187/<message>.
+  Everything after # stays on the phone: browsers never send it to the website.
+-->
+<style>
+  :root { color-scheme: light dark; --bg: #f6f8fb; --ink: #111827; --muted: #5b6573; --primary: #1f5bd8; --card: #ffffff; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0d1218; --ink: #e9eef4; --muted: #9aa6b5; --primary: #4d84f0; --card: #161d26; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; background: var(--bg); color: var(--ink);
+    font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: calc(env(safe-area-inset-top, 0px) + 24px) 20px calc(env(safe-area-inset-bottom, 0px) + 24px); }
+  main { width: 100%; max-width: 420px; background: var(--card); border-radius: 20px; padding: 24px; display: grid; gap: 14px; }
+  .label { margin: 0; color: var(--muted); font-size: 0.95rem; }
+  h1 { margin: 0; font-size: 2.2rem; line-height: 1.1; letter-spacing: 0.01em; }
+  .btn { display: block; text-align: center; background: var(--primary); color: #fff; text-decoration: none; font-weight: 700;
+    font-size: 1.2rem; padding: 16px; border-radius: 14px; min-height: 44px; }
+  .btn:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .msg { margin: 0; padding: 12px; border-radius: 12px; background: var(--bg); white-space: pre-wrap; }
+  .help { margin: 0; color: var(--muted); font-size: 0.95rem; }
+</style>
+</head>
+<body>
+<main>
+  <p class="label" id="kind">Call</p>
+  <h1 id="num">No number</h1>
+  <p class="msg" id="msg" hidden></p>
+  <a class="btn" id="go" href="#" hidden>Call</a>
+  <p class="help" id="help">This link doesn't have a phone number in it. Go back to the route planner and tap Call again.</p>
+</main>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const raw = location.hash.slice(1);
+  const [kind, num = "", ...rest] = raw.split("/");
+  let body = "";
+  try { body = rest.length ? decodeURIComponent(rest.join("/")) : ""; } catch (e) { body = ""; }
+  // Only phone numbers: digits with an optional + and extension. Nothing else can be opened from here.
+  const valid = (kind === "call" || kind === "text") && /^\+?\d{7,15}(,\d{1,6})?$/.test(num);
+  if (valid) {
+    const [main, ext] = num.split(",");
+    const d = main.replace(/\D/g, "");
+    const us = d.length === 11 && d[0] === "1" ? d.slice(1) : d.length === 10 ? d : "";
+    const shown = (us ? `(${us.slice(0, 3)}) ${us.slice(3, 6)}-${us.slice(6)}` : main) + (ext ? ` ext. ${ext}` : "");
+    const call = kind === "call";
+    const sep = /android/i.test(navigator.userAgent) ? "?" : "&";
+    const href = call ? `tel:${num}` : `sms:${main}${body ? sep + "body=" + encodeURIComponent(body) : ""}`;
+    document.title = call ? "Call" : "Text";
+    $("kind").textContent = call ? "Call" : "Text";
+    $("num").textContent = shown;
+    if (!call && body) { $("msg").textContent = body; $("msg").hidden = false; }
+    $("go").href = href;
+    $("go").textContent = call ? "Call" : "Open Messages";
+    $("go").hidden = false;
+    $("help").textContent = call
+      ? "If the call pop-up didn't appear, tap Call. When you're done, switch back to Claude."
+      : "If Messages didn't open, tap Open Messages. When you're done, switch back to Claude.";
+    // Keep the number out of the browser's history.
+    try { history.replaceState(null, "", location.pathname); } catch (e) {}
+    setTimeout(() => { location.href = href; }, 250);
+  }
+}
+</script>
+</body>
+</html>

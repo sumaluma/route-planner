@@ -1,0 +1,181 @@
+# Debug checklist: Install Route Planner v14.2 (Dec 21, 2026)
+
+The same list is built into the app: open the route sheet, scroll to the bottom and tap **Debug checklist** (or Settings, Debug checklist).
+In the app, mark each item Pass, Fail or Skip, add a note, then tap **Copy report** and paste the report to Claude with the changes you want.
+The report includes your marks and notes plus device details and recent errors, which makes problems much faster to fix.
+
+On paper: mark each box `[x]` pass, `[!]` fail (and say what happened), or `[-]` skipped.
+
+## Opening the app
+
+- [ ] **Open the page in the Claude app on your iPhone.**  
+  Should: The map fills the screen with the route sheet at the bottom. The top bar says Saved to your account (or Saves to your account).  
+  Note: 
+
+- [ ] **Open the standalone link in Safari, tap Share, then Add to Home Screen. Open it from the new icon.**  
+  Should: It opens full screen with no Safari bars, with the app icon and name.  
+  Note: 
+
+- [ ] **In the installed app, turn on Airplane Mode, close the app and open it again.**  
+  Should: The app and your route open. The built-in map shows instead of street tiles, and a note says you're offline.  
+  Note: 
+
+- [ ] **After a new version is published, open the installed app.**  
+  Should: A message offers Reload, and after reloading the version number at the bottom of the sheet is the new one.  
+  Note: 
+
+## Adding jobs
+
+- [ ] **Copy the day's job list from Quickbase, tap + Add jobs, paste it, tap Build route.**  
+  Should: Every job is a stop, with the right name, window, address and phone. The number of jobs matches the N PROJECTS count.  
+  Note: 
+
+- [ ] **Take screenshots of the job list, use Live Text (Copy All) on each, paste them one after another, Build route.**  
+  Should: Each job appears once, even where screenshots overlapped.  
+  Note: 
+
+- [ ] **In Settings, set Reading job lists to On this phone, then build a route from pasted text.**  
+  Should: The route builds right away without Claude, and any field it couldn't find is listed in a Check these card.  
+  Note: 
+
+- [ ] **Tap + Add jobs, Screenshots, and pick 2 or 3 job list screenshots.**  
+  Should: Inside Claude, Claude reads them. In the installed app they're read on the phone with a progress bar, and the read text is kept in the Paste tab to fix and rebuild.  
+  Note: 
+
+- [ ] **With a route built, copy one job's detail page with its project items and paste it.**  
+  Should: The route stays. That stop gains Haul away (or No haul away) and any longer address or notes.  
+  Note: 
+
+- [ ] **With a route built, paste a list for a different day.**  
+  Should: A card asks whether to keep your route and list them as pickups, or start a route for that day.  
+  Note: 
+
+- [ ] **Paste a list with one job left out (delete its lines before building).**  
+  Should: A red card says 1 job missing and names the count from the list.  
+  Note: 
+
+- [ ] **Tap + Add jobs, then Type it in, and add a stop with an address.**  
+  Should: It's added at the end, its pin appears on the map within a few seconds.  
+  Note: 
+
+- [ ] **Type in the paste box, close the app, open it again.**  
+  Should: Your text is still in the box.  
+  Note: 
+
+## Route and timing
+
+- [ ] **Look at the arrival times for each stop.**  
+  Should: Times follow the windows: no stop is shown arriving before its window opens; late stops show Late by …  
+  Note: 
+
+- [ ] **Tap Optimize order.**  
+  Should: The order changes only if it saves time or avoids being late; the message has Undo, and Undo puts the old order back.  
+  Note: 
+
+- [ ] **Open a stop and move it up or down.**  
+  Should: The numbers on the list and the map pins update.  
+  Note: 
+
+- [ ] **In Settings, change Time at each stop and Start the day at.**  
+  Should: Arrival and finish times update.  
+  Note: 
+
+## Working a stop
+
+- [ ] **Tap Navigate on the next stop (try each navigation app in Settings).**  
+  Should: The chosen maps app opens with the right address.  
+  Note: 
+
+- [ ] **Tap Call on a stop. Inside Claude, follow the steps in the call panel.**  
+  Should: Installed app: the phone offers to call. Inside Claude: the panel says Number copied, and pasting on the Phone keypad gives the right number.  
+  Note: 
+
+- [ ] **Tap Text on the next stop. Inside Claude, follow the steps in the text panel.**  
+  Should: Installed app: Messages opens with the On my way text and arrival time. Inside Claude: the panel says Message copied, and pasting it in Messages gives the full text.  
+  Note: 
+
+- [ ] **Mark the next stop done, then tap Undo.**  
+  Should: It turns gray with ✓ and the next stop moves up; Undo brings it back.  
+  Note: 
+
+- [ ] **Tap Can't complete this stop on the next stop, choose a reason.**  
+  Should: The stop shows a red ✕ with the reason and stops counting toward the route.  
+  Note: 
+
+- [ ] **Edit a stop and change its address.**  
+  Should: The pin moves to the new address.  
+  Note: 
+
+- [ ] **Edit a stop, Delete stop, confirm, then Undo.**  
+  Should: It's removed, and Undo puts it back where it was.  
+  Note: 
+
+- [ ] **With other-day jobs listed, tap Add to route on one that's Scheduled.**  
+  Should: It joins the route where it adds the least driving.  
+  Note: 
+
+## Map
+
+- [ ] **Look at the pins.**  
+  Should: Numbered in route order, the next stop is larger, done stops gray, other-day jobs are dashed rings.  
+  Note: 
+
+- [ ] **Check 3 pins against the real addresses.**  
+  Should: Each pin is on the right street, near the right block.  
+  Note: 
+
+- [ ] **Tap a pin.**  
+  Should: A card shows the customer, window, arrival, address, phone and buttons that work.  
+  Note: 
+
+- [ ] **Drag, pinch to zoom, tap Fit.**  
+  Should: The map moves smoothly; Fit shows all stops above the sheet.  
+  Note: 
+
+- [ ] **Drag the sheet up and down, and tap its handle.**  
+  Should: It snaps to small, half and full height. The map stays usable when it's small.  
+  Note: 
+
+- [ ] **Add a stop with a made-up address.**  
+  Should: It's listed under Not on the map with a Find button, and its drive times are marked as guesses.  
+  Note: 
+
+## Saving
+
+- [ ] **Close the app and open it again.**  
+  Should: The same route, done marks and order.  
+  Note: 
+
+- [ ] **Inside Claude, change something on the phone, then open the page on a computer.**  
+  Should: The computer shows the change (after a moment).  
+  Note: 
+
+- [ ] **Settings, Copy backup. Clear the route, then Restore with the copied text.**  
+  Should: The route comes back exactly.  
+  Note: 
+
+- [ ] **Clear the route, then Undo.**  
+  Should: The route comes back.  
+  Note: 
+
+## Database (preview)
+
+- [ ] **In the installed app: + Add jobs, Database. Enter your Quickbase details, Test connection.**  
+  Should: It says how many jobs it found and which fields it matched, or a clear reason it couldn't connect.  
+  Note: 
+
+## Look and feel
+
+- [ ] **Switch the iPhone to Dark Mode.**  
+  Should: Everything is readable; the map and sheet go dark.  
+  Note: 
+
+- [ ] **Use the app outside in the truck.**  
+  Should: Text and buttons are readable and easy to hit.  
+  Note: 
+
+## Changes I'd like in the next version
+
+1. 
+2. 
+3. 
