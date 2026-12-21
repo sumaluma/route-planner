@@ -63,6 +63,8 @@ No build step: every file is plain JavaScript you can open and edit.
 3. If you changed the checklist in `js/debug.js`, run `node tests/make-checklist.js`.
 4. Run the tests (below), then upload the folder to your host. Installed apps show "A new version is ready" with Reload.
 
+This copy is hosted on GitHub Pages at https://sumaluma.github.io/route-planner/, served from the `gh-pages` branch. Push each version to both branches: `git push origin main main:gh-pages`.
+
 Saved routes from earlier versions keep loading: the saved data keeps the same keys (`install-route-planner:v1`).
 
 ## Debug checklist
