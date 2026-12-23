@@ -281,7 +281,7 @@
 
     if (state.pending) {
       const pd = state.pending, dn = pd.days.join(" and ");
-      h += `<section class="card choice" role="alert">
+      h += `<section class="card daypick" role="alert">
         <p><b>This list is for ${esc(dn)}.</b> Your route is for ${esc(r.day)}. What should happen to these ${pd.stops.length} stop${pd.stops.length > 1 ? "s" : ""}?</p>
         <div class="actions">
           <button class="btn primary" type="button" data-act="pending-pickups">Keep my route, list them as pickups</button>
@@ -1606,7 +1606,17 @@ Notes for the Installer
 Customer asked for a call 30 minutes out.`;
 
   // ---------- Start ----------
+  // The page keeps a fixed size: no pinch or double-tap zoom outside the map (the map zooms itself).
+  // On an iPhone a pinch arrives as Safari "gesture" events; double tap is turned off in the CSS.
+  let zoomBlocked = false;
+  function blockPageZoom() {
+    if (zoomBlocked) return;
+    zoomBlocked = true;
+    ["gesturestart", "gesturechange", "gestureend"].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+  }
+
   function boot(hot) {
+    blockPageZoom();
     load();
     M.init($("map"), {
       base: state.settings.tiles,

@@ -193,7 +193,7 @@ const expect = (c, m) => { if (!c) throw new Error(m || 'expectation failed'); }
     await page.click('.topbar [data-act=import]');
     await page.fill('#pasteBox', S.columns);
     await page.click('#pasteForm button[type=submit]');
-    await page.waitForSelector('.choice');
+    await page.waitForSelector('.daypick');
     await page.click('[data-act=pending-pickups]');
     await page.waitForTimeout(800);
     const r = (await st()).route;
@@ -261,7 +261,7 @@ const expect = (c, m) => { if (!c) throw new Error(m || 'expectation failed'); }
     await page.click('[data-act=qb-test]');
     await page.waitForSelector('.info:has-text("Connected")');
     await page.click('[data-act=qb-load]');
-    await page.waitForSelector('.choice');   // Monday list vs Tuesday route
+    await page.waitForSelector('.daypick');   // Monday list vs Tuesday route
     await page.click('[data-act=pending-route]');
     await page.waitForTimeout(600);
     expect((await st()).route.day === 'Monday' && await stopsCount() === 2, (await st()).route.day);

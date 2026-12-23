@@ -34,6 +34,9 @@ const expect = (c, m) => { if (!c) throw new Error(m || 'expectation failed'); }
     };
   });
   const page = await ctx.newPage();
+  // The sample lists are for Tuesday and Thursday: start the clock on a Monday so the app plans Tuesday, whatever day the test runs.
+  await page.clock.install({ time: new Date('2026-12-21T09:00:00') });
+  await page.clock.resume();
   const errs = [];
   page.on('pageerror', e => errs.push(e.message));
   await page.goto('http://localhost:8765/index.html'); await page.waitForTimeout(1500);

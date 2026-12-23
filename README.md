@@ -125,6 +125,7 @@ node tests/e2e/sw.js                        # offline: reload with no connection
 node tests/e2e/contact.js                   # the Call / Text hand-off page
 node tests/e2e/location.js                  # live location arrow, with faked GPS and compass
 node tests/e2e/checks.js                    # jobs the app isn't sure about: flags, Edit job, Looks right
+node tests/e2e/fit.js                       # small iPhones: button text fits, fixed zoom outside the map
 node tests/e2e/ocr-layouts.js [--show]      # screenshots of 7 card designs read on the phone, one job each
 node tests/e2e/live.js                      # the hosted copy on GitHub Pages (run after flow.js)
 ```

@@ -17,7 +17,7 @@
     ["paste-local", "Adding jobs", "In Settings, set Reading job lists to On this phone, then build a route from pasted text.", "The route builds right away without Claude, and any field it couldn't find is listed in a Check these card."],
     ["screenshots", "Adding jobs", "Tap + Add jobs, Screenshots, and pick 2 or 3 job list screenshots.", "Every job comes out as its own stop with its own address, window and phone (none run together). Inside Claude, Claude reads them. In the installed app they're read on the phone with a progress bar, and the read text is kept in the Paste tab to fix and rebuild."],
     ["details", "Adding jobs", "With a route built, copy one job's detail page with its project items and paste it.", "The route stays. That stop gains Haul away (or No haul away) and any longer address or notes."],
-    ["other-day", "Adding jobs", "With a route built, paste a list for a different day.", "A card asks whether to keep your route and list them as pickups, or start a route for that day."],
+    ["other-day", "Adding jobs", "With a route built, paste a list for a different day.", "A card asks whether to keep your route and list them as pickups, or start a route for that day. The question sits above the buttons and each button's words stay inside it."],
     ["count-alert", "Adding jobs", "Paste a list with one job left out (delete its lines before building).", "A red card says 1 job missing and names the count from the list."],
     ["add-stop", "Adding jobs", "Tap + Add jobs, then Type it in, and add a stop with an address.", "It's added at the end, its pin appears on the map within a few seconds."],
     ["draft", "Adding jobs", "Type in the paste box, close the app, open it again.", "Your text is still in the box."],
@@ -44,7 +44,7 @@
     ["gestures", "Map", "Drag, pinch to zoom, tap Fit.", "The map moves smoothly; Fit shows all stops above the sheet."],
     ["live-location", "Map", "In the installed app, tap the location button (above Fit) and allow Location and Motion & Orientation. Then drive a short way.", "A blue arrow shows where you are and turns as you drive, and the map follows it. Drag the map and it stops following (tap the button to follow again); tap it while it's following to turn location off. Left on, the arrow comes back when you reopen the app."],
     ["sheet", "Map", "Drag the sheet up and down, and tap its handle.", "It snaps to small, half and full height. The map stays usable when it's small."],
-    ["unplaced", "Map", "Add a stop with a made-up address.", "It's listed under Not on the map with a Find button, and its drive times are marked as guesses."],
+    ["unplaced", "Map", "Add a stop with a made-up address.", "It's marked Check and listed under jobs to check, with Find again and Place on map, and its drive times are marked as guesses."],
 
     ["reopen", "Saving", "Close the app and open it again.", "The same route, done marks and order."],
     ["sync", "Saving", "Inside Claude, change something on the phone, then open the page on a computer.", "The computer shows the change (after a moment)."],
@@ -54,7 +54,8 @@
     ["db-test", "Database (preview)", "In the installed app: + Add jobs, Database. Enter your Quickbase details, Test connection.", "It says how many jobs it found and which fields it matched, or a clear reason it couldn't connect."],
 
     ["dark", "Look and feel", "Switch the iPhone to Dark Mode.", "Everything is readable; the map and sheet go dark."],
-    ["sun", "Look and feel", "Use the app outside in the truck.", "Text and buttons are readable and easy to hit."]
+    ["sun", "Look and feel", "Use the app outside in the truck.", "Text and buttons are readable and easy to hit."],
+    ["no-zoom", "Look and feel", "Tap into the paste box, build a route, then open Edit job on a stop. Try to pinch or double-tap the list and the form.", "Nothing zooms in or slides sideways: the list and forms stay the same size and only scroll up and down. The map still zooms with two fingers."]
   ];
 
   D.load = () => Object.assign({ items: {}, notes: "", started: Date.now() }, U.storage.get(KEY, {}));

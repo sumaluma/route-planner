@@ -1,4 +1,4 @@
-# Debug checklist: Install Route Planner v14.8 (Dec 21, 2026)
+# Debug checklist: Install Route Planner v14.9 (Dec 23, 2026)
 
 The same list is built into the app: open the route sheet, scroll to the bottom and tap **Debug checklist** (or Settings, Debug checklist).
 In the app, mark each item Pass, Fail or Skip, add a note, then tap **Copy report** and paste the report to Claude with the changes you want.
@@ -47,7 +47,7 @@ On paper: mark each box `[x]` pass, `[!]` fail (and say what happened), or `[-]`
   Note: 
 
 - [ ] **With a route built, paste a list for a different day.**  
-  Should: A card asks whether to keep your route and list them as pickups, or start a route for that day.  
+  Should: A card asks whether to keep your route and list them as pickups, or start a route for that day. The question sits above the buttons and each button's words stay inside it.  
   Note: 
 
 - [ ] **Paste a list with one job left out (delete its lines before building).**  
@@ -149,7 +149,7 @@ On paper: mark each box `[x]` pass, `[!]` fail (and say what happened), or `[-]`
   Note: 
 
 - [ ] **Add a stop with a made-up address.**  
-  Should: It's listed under Not on the map with a Find button, and its drive times are marked as guesses.  
+  Should: It's marked Check and listed under jobs to check, with Find again and Place on map, and its drive times are marked as guesses.  
   Note: 
 
 ## Saving
@@ -184,6 +184,10 @@ On paper: mark each box `[x]` pass, `[!]` fail (and say what happened), or `[-]`
 
 - [ ] **Use the app outside in the truck.**  
   Should: Text and buttons are readable and easy to hit.  
+  Note: 
+
+- [ ] **Tap into the paste box, build a route, then open Edit job on a stop. Try to pinch or double-tap the list and the form.**  
+  Should: Nothing zooms in or slides sideways: the list and forms stay the same size and only scroll up and down. The map still zooms with two fingers.  
   Note: 
 
 ## Changes I'd like in the next version
