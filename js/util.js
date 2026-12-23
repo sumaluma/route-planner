@@ -4,7 +4,7 @@ window.RP = window.RP || {};
 (() => {
   const U = {};
 
-  U.VERSION = "14.9";
+  U.VERSION = "15.0";
   U.VERSION_DATE = "Dec 23, 2026";
   // Web address of the hosted app (for example https://name.github.io/route-planner/).
   // Inside Claude, Call and Text go through its contact.html page, because the Claude app

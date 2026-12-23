@@ -88,6 +88,23 @@ t("optimize with 12 stops (local search) returns all", () => {
   const best = L.optimizeOrder({ day: "T", stops }, settings);
   assert.equal(best.length, 12); assert.equal(new Set(best.map(s => s.id)).size, 12);
 });
+t("optimize finds the best order (same as trying every order by hand)", () => {
+  let seed = 11; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const perms = a => (a.length <= 1 ? [a] : a.flatMap((x, i) => perms(a.slice(0, i).concat(a.slice(i + 1))).map(p => [x].concat(p))));
+  const cost = (order, route) => { const p = L.plan(order, settings, route, Math.min(...route.stops.map(s => s.start))); return p.reduce((a, x) => a + (x.late || 0), 0) * 100 + p[p.length - 1].depart; };
+  for (let k = 0; k < 60; k++) {
+    const n = 2 + Math.floor(r() * 5);
+    const stops = Array.from({ length: n }, (_, i) => { const a = [480, 600, 720, 840][Math.floor(r() * 4)]; return mk("s" + i, 27.6 + r() * 0.5, -82.85 + r() * 0.3, a, a + [120, 240][Math.floor(r() * 2)]); });
+    const route = { day: "Tuesday", stops };
+    const brute = Math.min(...perms(stops).map(o => cost(o, route)));
+    assert.equal(cost(L.optimizeOrder(route, settings), route), brute, "day " + k);
+  }
+});
+t("optimize keeps your order when nothing beats it", () => {
+  // Two stops at one spot with the same window: either order is as good, so yours stays.
+  const route = { day: "Tuesday", stops: [mk("b", 27.77, -82.63, 480, 720), mk("a", 27.77, -82.63, 480, 720)] };
+  assert.deepEqual(L.optimizeOrder(route, settings).map(s => s.id), ["b", "a"]);
+});
 t("detourFor picks cheapest insertion", () => {
   const stops = [mk("a", 27.70, -82.70, 480, 600), mk("b", 27.80, -82.70, 600, 720)];
   const d = L.detourFor(mk("x", 27.75, -82.70), stops);

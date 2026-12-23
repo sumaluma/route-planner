@@ -149,6 +149,59 @@
   const checked = st => !!st && !state.example && !st.done && state.route.stops.includes(st);
   const issuesFor = (st, all) => (checked(st) ? Plan.issues(st, { locating: locatingNow(st), far: farNow.has(st), all }) : []);
   const FIELD_NAMES = { last: "Name", window: "Window", address: "Address", pin: "Map pin", phone: "Phone", kind: "Type", job: "Job", status: "Status", store: "Store" };
+
+  // ---------- A better order (checked on its own; shown as a green line and a card) ----------
+  const orderIds = () => state.route.stops.map(s => s.id).join();
+  let orderMemo = { key: null, best: null };
+  // The best order for the stops left, or null while it can't be worked out (fewer than 2 left, or a stop not on the map yet).
+  function bestOrder() {
+    const r = state.route, rest = r.stops.filter(s => !s.done);
+    if (rest.length < 2 || rest.some(s => !U.validLatLng(s.lat, s.lng) || farNow.has(s) || locatingNow(s))) return null;
+    const key = JSON.stringify([r.day, state.settings.start, state.settings.perStop, state.settings.extraJob,
+      r.stops.map(s => [s.id, s.done ? 1 : 0, s.doneAt, s.start, s.end, s.lat, s.lng, (s.jobs || []).length, s.day || ""])]);
+    if (orderMemo.key !== key) orderMemo = { key, best: Plan.optimizeOrder(r, state.settings) };
+    return orderMemo.best;
+  }
+  // What the better order changes, from the same numbers the list shows; null when it isn't worth a change.
+  function betterOrder(stops, plans) {
+    const best = bestOrder();
+    if (!best || best.map(s => s.id).join() === stops.map(s => s.id).join()) return null;
+    const sum = (ss, ps) => {
+      let late = 0, lateN = 0, drive = 0;
+      ps.forEach((p, i) => { if (ss[i].done) return; late += p.late || 0; if (p.late > 0) lateN++; if (i > 0) drive += p.leg; });
+      return { late, lateN, drive, fin: ps.length ? ps[ps.length - 1].depart : 0 };
+    };
+    const a = sum(stops, plans), newPlans = plan(best), b = sum(best, newPlans);
+    const lessLate = b.late < a.late - 0.5, sooner = a.fin - b.fin, lessDrive = a.drive - b.drive;
+    if (!lessLate && (b.late > a.late + 0.5 || (sooner < 5 && lessDrive < 5))) return null;
+    const parts = [];
+    if (b.lateN < a.lateN) parts.push(b.lateN ? `${a.lateN - b.lateN} fewer late stop${a.lateN - b.lateN > 1 ? "s" : ""}` : `on time at every stop (${a.lateN} late now)`);
+    else if (lessLate) parts.push(`${U.dur(a.late - b.late)} less late`);
+    if (sooner >= 1) parts.push(`done ~${U.fmt(b.fin)} instead of ~${U.fmt(a.fin)}`);
+    if (lessDrive >= 1) parts.push(`${U.dur(lessDrive)} less driving`);
+    const nb = t => t.replace(/(\d) (h|min)\b/g, "$1\u00a0$2");   // keep "2 h" on one line
+    const fewer = b.lateN < a.lateN ? "fewer late stops" : "less time late";
+    const head = nb(sooner >= 5 ? `saves ${U.dur(sooner)}` : lessDrive >= 5 ? `${U.dur(lessDrive)} less driving` : fewer);
+    const short = nb(sooner >= 5 ? `saves ${U.dur(sooner)}` : `has ${lessDrive >= 5 ? `${U.dur(lessDrive)} less driving` : fewer}`);
+    return { best, parts: parts.map(nb), head, short, kept: state.route.keptOrder === orderIds() };
+  }
+  // The card near the top of the list: the order to drive, by the numbers on the pins, and a way to use it.
+  function betterCard(bo, stops) {
+    const seq = bo.best.filter(s => !s.done).map(s => `<li><b>${stops.indexOf(s) + 1}</b>${esc(s.last)}</li>`).join("");
+    return `<section class="card better" aria-label="A better order">
+      <div class="bt-head"><i class="bt-swatch" aria-hidden="true"></i><b>Better order: ${esc(bo.head)}</b></div>
+      <p class="help">${esc(bo.parts.join(" · ").replace(/^./, c => c.toUpperCase()))}. It's the green line on the map.</p>
+      <ol class="bt-seq" aria-label="Stops in the better order">${seq}</ol>
+      <div class="row"><button class="btn good" type="button" data-act="use-order">${icon("bolt")}Use this order</button><button class="btn quiet" type="button" data-act="keep-order">Keep mine</button></div>
+    </section>`;
+  }
+  function applyOrder(bo) {
+    const before = snapshotOrder();
+    state.route.stops = bo.best; delete state.route.keptOrder;
+    markEdited(); renderAll();
+    toast(`New order set: ${bo.head}${bo.parts[0].startsWith("on time") ? ", on time at every stop" : ""}.`, () => { restoreOrder(before); markEdited(); renderAll(); });
+  }
+
   function checkBox(st) {
     const list = issuesFor(st);
     if (!list.length) return "";
@@ -324,6 +377,10 @@
       </section>`;
     }
 
+    // A better order than the one in the list
+    const bo = betterOrder(stops, plans);
+    if (bo && !bo.kept) h += betterCard(bo, stops);
+
     // Next stop
     if (nextIdx >= 0) {
       const st = stops[nextIdx], p = plans[nextIdx];
@@ -373,10 +430,11 @@
         <div class="${lateCount ? "bad" : ""}"><b>${lateCount ? lateCount : hauls}</b><span>${lateCount ? `late stop${lateCount > 1 ? "s" : ""}` : `haul-away${hauls === 1 ? "" : "s"} left`}</span></div>
       </div>
       <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${stops.length}" aria-valuenow="${doneCount}" aria-label="Stops done"><span style="width:${doneCount / stops.length * 100}%"></span></div>`;
+      if (bo && bo.kept) h += `<p class="orderline">${icon("bolt")}<span>Keeping your order. A better one ${esc(bo.short)}.</span><button class="linkbtn" type="button" data-act="show-order">Show it</button></p>`;
+      else if (!bo && remaining.length >= 2 && bestOrder()) h += `<p class="orderline ok">${icon("check")}<span>This is the best order for the stops left.</span></p>`;
       const near = (r.extras || []).filter(x => Plan.canPick(x) && (d => d && d.min <= 20)(Plan.detourFor(x, stops))).length;
       h += `<div class="toolrow">
         ${remaining.length ? `<a class="btn sm" href="${esc(U.nav.route(navApp(), remaining.map(s => s.address).filter(Boolean)))}" target="_blank" rel="noopener">${icon("route")}${navApp() === "waze" ? "Next stop in Waze" : `Whole route in ${U.nav.name(navApp())}`}</a>` : ""}
-        <button class="btn sm" type="button" data-act="optimize" ${remaining.length < 2 ? "disabled" : ""}>${icon("bolt")}Optimize order</button>
         <button class="btn sm" type="button" data-act="copy-route">${icon("copy")}Copy route</button>
         ${near ? `<button class="btn sm good-ghost" type="button" data-act="goto-picks">${near} pickup${near > 1 ? "s" : ""} nearby</button>` : ""}
       </div>`;
@@ -508,7 +566,9 @@
     const ms = G.mapStatus(r.stops);
     const check = new Map();
     for (const s of r.stops) { const d = issuesFor(s); if (d.length) check.set(s.id, d.some(x => x.level === "bad") ? "bad" : "warn"); }
-    M.draw({ stops: r.stops, extras: state.example ? [] : (r.extras || []), nextIdx: r.stops.findIndex(s => !s.done), selId: state.sel, ok: new Set(ms.ok), pickable: Plan.canPick, moving: state.moving, check });
+    const bo = betterOrder(r.stops, plan(r.stops));
+    M.draw({ stops: r.stops, extras: state.example ? [] : (r.extras || []), nextIdx: r.stops.findIndex(s => !s.done), selId: state.sel, ok: new Set(ms.ok), pickable: Plan.canPick, moving: state.moving, check,
+      better: bo && !bo.kept ? bo.best : null });
     if (state.fitNext) { state.fitNext = false; state.autoFit = true; M.fit(true, false); }
     else if (state.autoFit) M.fit(false, true);   // stops found later join the view, until the map is moved by hand
     if (!state.example) fillMissing(ms);
@@ -1269,20 +1329,15 @@
       markEdited(); renderAll();
     },
     fail: b => openDialog("fail", { id: b.dataset.id }),
-    optimize: () => {
-      const before = snapshotOrder();
-      const best = Plan.optimizeOrder(state.route, state.settings);
-      if (!best) return;
-      if (best.map(s => s.id).join() === before.join()) { toast("This order is already the best one found."); return; }
-      const oldPlans = plan(state.route.stops);
-      state.route.stops = best;
-      const newPlans = plan(best);
-      markEdited(); renderAll();
-      const lateOld = oldPlans.reduce((a, p) => a + (p.late || 0), 0), lateNew = newPlans.reduce((a, p) => a + (p.late || 0), 0);
-      const saved = Math.round(oldPlans[oldPlans.length - 1].depart - newPlans[newPlans.length - 1].depart);
-      toast(lateNew < lateOld ? `Order optimized: ${U.dur(lateOld - lateNew)} less late.` : saved > 0 ? `Order optimized. Finishes about ${U.dur(saved)} sooner.` : "Order optimized.",
-        () => { restoreOrder(before); markEdited(); renderAll(); });
+    "use-order": () => {
+      const bo = betterOrder(state.route.stops, plan(state.route.stops));
+      if (bo) applyOrder(bo); else { toast("This is already the best order."); renderAll(); }
     },
+    "keep-order": () => {
+      state.route.keptOrder = orderIds(); markEdited(); renderAll();
+      toast("Keeping your order. The green line is hidden until the stops change.", () => { delete state.route.keptOrder; markEdited(); renderAll(); });
+    },
+    "show-order": () => { delete state.route.keptOrder; markEdited(); renderAll(); },
     pick: b => {
       const r = state.route, x = (r.extras || []).find(s => s.id === b.dataset.id);
       if (!x) return;
@@ -1514,7 +1569,7 @@
       state.route.stops.push(st);
       save(); closeDialog(); renderAll();
       if (address) locateOne(st);
-      toast(`${last} added at the end. Use Optimize order to fit it in.`);
+      toast(`${last} added at the end. If it fits better somewhere else, a better order shows as a green line.`);
       return;
     }
     const st = findAny(form.dataset.form);

@@ -44,13 +44,6 @@
     return out;
   };
 
-  function costOf(order, base, start0, settings, route) {
-    const p = L.plan(base.concat(order), settings, route, start0);
-    let late = 0, fin = 0;
-    for (let i = base.length; i < p.length; i++) { late += p[i].late || 0; fin = p[i].depart; }
-    return late * 100 + fin;
-  }
-
   // Best order for the stops not yet done: fewest minutes late first, then the earliest finish.
   // Up to 9 stops: every order is tried. More: start by window, then keep any move that helps.
   L.optimizeOrder = (route, settings) => {
@@ -74,30 +67,51 @@
       if (!D.has(k)) { const v = G.driveMin(a, b); D.set(k, v == null ? G.UNKNOWN_LEG : v); }
       return D.get(k);
     };
+    const svc = rest.map(s => L.serviceMin(s, settings));
+    const win = rest.map(s => (L.otherDay(s, route) ? [null, null] : [s.start, s.end]));
+    // Minutes late * 100 + finish time: being on time comes first, then finishing early.
+    const costIdx = idx => {
+      let clock = clock0, prev = prev0, late = 0;
+      for (const i of idx) {
+        const arrive = clock == null ? start0 : clock + leg(prev, rest[i]);
+        const [ws, we] = win[i];
+        if (we != null && arrive > we) late += arrive - we;
+        clock = (ws != null ? Math.max(arrive, ws) : arrive) + svc[i];
+        prev = rest[i];
+      }
+      return late * 100 + clock;
+    };
+    const mine = rest.map((_, i) => i);
     if (n <= 9) {
-      let best = null, bestCost = Infinity;
+      // Every order, cut short as soon as one can't beat the best so far. Starting from your own order
+      // means a tie keeps it, and trying early windows first finds good orders quickly.
+      let best = mine, bestCost = costIdx(mine);
+      const tryOrder = mine.slice().sort((a, b) => (win[a][0] ?? 9999) - (win[b][0] ?? 9999));
       const used = new Array(n).fill(false), cur = [];
+      // What's left can't take less than its time on site plus the shortest drive into each stop.
+      const minIn = mine.map(i => Math.min(...mine.filter(j => j !== i).map(j => leg(rest[j], rest[i])).concat(prev0 ? [leg(prev0, rest[i])] : [])));
+      let svcLeft = svc.reduce((a, b) => a + b, 0), legLeft = minIn.reduce((a, b) => a + b, 0);
       const dfs = (clock, prev, late) => {
-        if (late * 100 + (clock == null ? 0 : clock) >= bestCost) return;
+        if (late * 100 + (clock == null ? start0 : clock + legLeft) + svcLeft >= bestCost) return;
         if (cur.length === n) { bestCost = late * 100 + clock; best = cur.slice(); return; }
-        for (let i = 0; i < n; i++) {
+        for (const i of tryOrder) {
           if (used[i]) continue;
           const st = rest[i];
           const arrive = clock == null ? start0 : clock + leg(prev, st);
-          const other = L.otherDay(st, route);
-          const ws = other ? null : st.start, we = other ? null : st.end;
+          const [ws, we] = win[i];
           const begin = ws != null ? Math.max(arrive, ws) : arrive;
-          const l = we != null && arrive > we ? arrive - we : 0;
-          used[i] = true; cur.push(i);
-          dfs(begin + L.serviceMin(st, settings), st, late + l);
-          cur.pop(); used[i] = false;
+          used[i] = true; cur.push(i); svcLeft -= svc[i]; legLeft -= minIn[i];
+          dfs(begin + svc[i], st, late + (we != null && arrive > we ? arrive - we : 0));
+          svcLeft += svc[i]; legLeft += minIn[i]; cur.pop(); used[i] = false;
         }
       };
       dfs(clock0, prev0, 0);
       return base.concat(best.map(i => rest[i]));
     }
-    let order = rest.slice().sort((a, b) => (a.start ?? 9999) - (b.start ?? 9999));
-    let cost = costOf(order, base, start0, settings, route), improved = true, rounds = 0;
+    // More stops: start from the better of your order and window order, then keep any single move that helps.
+    const byWindow = mine.slice().sort((a, b) => (win[a][0] ?? 9999) - (win[b][0] ?? 9999));
+    let order = costIdx(byWindow) < costIdx(mine) ? byWindow : mine;
+    let cost = costIdx(order), improved = true, rounds = 0;
     while (improved && rounds < 50) {
       improved = false; rounds++;
       for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
@@ -105,11 +119,11 @@
         const t = order.slice();
         const x = t.splice(i, 1)[0];
         t.splice(j, 0, x);
-        const c = costOf(t, base, start0, settings, route);
+        const c = costIdx(t);
         if (c < cost - 0.01) { order = t; cost = c; improved = true; }
       }
     }
-    return base.concat(order);
+    return base.concat(order.map(i => rest[i]));
   };
 
   // Extra driving to fit a job into what's left of the route, and where it fits best.

@@ -110,10 +110,16 @@ const expect = (c, m) => { if (!c) throw new Error(m || 'expectation failed'); }
     await page.click(`.stop[data-stop="${ids[0]}"] [data-act=up]`);
     expect((await st()).route.stops[0].id === ids[0], 'moved back');
   });
-  await step('optimize gives a toast with undo', async () => {
-    await page.click('[data-act=optimize]');
-    const t = await toastText();
-    expect(/optimiz|best/i.test(t), t);
+  await step('the order: a better one is offered, or the list says it is the best', async () => {
+    const card = await page.locator('.card.better').count(), ok = await page.locator('.orderline.ok').count();
+    // Advice only once every stop left is on the map.
+    const placed = await page.evaluate(() => { const r = RP.app.state.route.stops.filter(s => !s.done); return r.length >= 2 && r.every(s => RP.U.validLatLng(s.lat, s.lng)); });
+    expect(card + ok === (placed ? 1 : 0), `card ${card}, best line ${ok}, all placed ${placed}`);
+    if (card) {
+      await page.click('[data-act=use-order]');
+      expect(/New order set/.test(await toastText()), await toastText());
+      await page.click('#toastAct');
+    }
   });
   await step('delete stop with confirm then undo', async () => {
     const id = (await st()).route.stops[2].id;
@@ -221,7 +227,7 @@ const expect = (c, m) => { if (!c) throw new Error(m || 'expectation failed'); }
     await page.click('[data-act=dbg-copy]');
     await page.waitForTimeout(300);
     const rep = await page.evaluate(() => navigator.clipboard.readText());
-    expect(/\[PASS\] Copy the day's job list/.test(rep) && /Note: sheet sticks halfway/.test(rep) && /Bigger buttons please/.test(rep) && /Version: 14/.test(rep), rep.slice(0, 300));
+    expect(/\[PASS\] Copy the day's job list/.test(rep) && /Note: sheet sticks halfway/.test(rep) && /Bigger buttons please/.test(rep) && /Version: \d+\.\d+/.test(rep), rep.slice(0, 300));
     await page.screenshot({ path: OUT + '05-debug.png' });
     await page.click('[data-act=close-dialog]');
   });

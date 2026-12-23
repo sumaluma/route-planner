@@ -25,6 +25,10 @@ The standalone app has to be served from an `https://` address. Any static host 
 
 Then on the iPhone: open the address in **Safari**, tap **Share**, **Add to Home Screen**, **Add**. Open it from the new icon once while online so it saves itself for offline use.
 
+### Better order
+
+The app checks the order of the stops left on its own, once every stop is on the map. If another order gets you there on time more often, finishes sooner or drives less, it shows as a **green line with arrows** on the map (your own order fades back), and a **Better order** card near the top of the list says what it saves and the order to drive, by the numbers on the pins. **Use this order** changes the list (Undo puts yours back); **Keep mine** hides the line until the stops change, with a Show it link to bring it back. When the order is already the best one, the list says so under the totals. Finished stops stay where they are, and the line starts at the last one.
+
 ### Job Type
 
 Each job's **Type** from the job list (Install, Work Order...) is shown on every stop: a tag before the window in the stop list (blue for Install, purple for Work Order), a chip on the next-stop card and the map pin's card, in the header, and in Copy route. An Install and a Work Order for the same customer are kept as two jobs. Edit has a Type field. A job whose Type wasn't read is listed as a job to check.
@@ -64,7 +68,7 @@ js/util.js              helpers: times, names, phone links, navigation links, st
 js/platform.js          inside Claude or standalone; Claude reading; Claude-account saving; error log; offline worker
 js/geo.js               drive-time estimates, Pinellas grid, Census street lookup, OpenStreetMap lookup
 js/parse.js             the on-phone job-list reader (pasted text / OCR text) and jobs-to-stops grouping
-js/plan.js              arrival times, Optimize order, detours for other-day jobs
+js/plan.js              arrival times, the best order, detours for other-day jobs
 js/sources.js           where lists come from: paste, screenshots (Claude or OCR), Quickbase
 js/map.js               the map (Leaflet), pins, route line, built-in Florida map
 js/debug.js             the debug checklist and the copyable report
@@ -126,6 +130,7 @@ node tests/e2e/contact.js                   # the Call / Text hand-off page
 node tests/e2e/location.js                  # live location arrow, with faked GPS and compass
 node tests/e2e/checks.js                    # jobs the app isn't sure about: flags, Edit job, Looks right
 node tests/e2e/fit.js                       # small iPhones: button text fits, fixed zoom outside the map
+node tests/e2e/order.js                     # a better order: green line, card, Use this order / Keep mine
 node tests/e2e/ocr-layouts.js [--show]      # screenshots of 7 card designs read on the phone, one job each
 node tests/e2e/live.js                      # the hosted copy on GitHub Pages (run after flow.js)
 ```

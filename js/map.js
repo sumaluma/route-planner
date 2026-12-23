@@ -158,7 +158,7 @@
     return L.divIcon({ className: "pin-wrap", html, iconSize: [22, 22], iconAnchor: [11 - shift, 11] });
   }
 
-  // draw({stops, extras, nextIdx, selId, ok: Set, pickable: fn, moving, check: Map id -> "warn"|"bad"})
+  // draw({stops, extras, nextIdx, selId, ok: Set, pickable: fn, moving, check: Map id -> "warn"|"bad", better: stops in a better order or null})
   let last = null;
   M.draw = d => {
     if (!map) return;
@@ -176,11 +176,13 @@
     const ll = o => [o.s.lat, o.s.lng];
     if (lastDone > 0) L.polyline(onMap.slice(0, lastDone + 1).map(ll), { color: css("--done-line") || "#9aa3ad", weight: 4, opacity: 0.8, interactive: false }).addTo(routeLayer);
     const rest = onMap.slice(Math.max(0, lastDone));
+    const dim = d.better ? 0.45 : 1;   // with a better order showing, the list's order steps back
     if (rest.length > 1) {
-      L.polyline(rest.map(ll), { color: css("--route-halo") || "#fff", weight: 8, opacity: 0.9, interactive: false }).addTo(routeLayer);
-      L.polyline(rest.map(ll), { color: css("--primary") || "#1f5bd8", weight: 4.5, opacity: 0.95, dashArray: "1 9", lineCap: "round", interactive: false }).addTo(routeLayer);
-      L.polyline(rest.map(ll), { color: css("--primary") || "#1f5bd8", weight: 3, opacity: 0.55, interactive: false }).addTo(routeLayer);
+      L.polyline(rest.map(ll), { color: css("--route-halo") || "#fff", weight: 8, opacity: 0.9 * dim, interactive: false }).addTo(routeLayer);
+      L.polyline(rest.map(ll), { color: css("--primary") || "#1f5bd8", weight: 4.5, opacity: 0.95 * dim, dashArray: "1 9", lineCap: "round", interactive: false }).addTo(routeLayer);
+      L.polyline(rest.map(ll), { color: css("--primary") || "#1f5bd8", weight: 3, opacity: 0.55 * dim, interactive: false }).addTo(routeLayer);
     }
+    if (d.better) drawBetter(d.better.filter(s => d.ok.has(s)));
     for (const o of onMap) {
       const s = o.s, kind = s.failed ? "failed" : s.done ? "done" : "todo";
       const text = s.failed ? "✕" : s.done ? "✓" : String(o.i + 1);
@@ -209,6 +211,27 @@
     }
     requestAnimationFrame(declutter);
   };
+
+  // A better order: a green line from the last finished stop through the rest, with an arrow on each leg.
+  function drawBetter(order) {
+    const k = order.reduce((a, s, i) => (s.done ? i : a), -1);
+    const path = order.slice(Math.max(0, k)).map(s => [s.lat, s.lng]);
+    if (path.length < 2) return;
+    const green = css("--better") || "#0f9d58";
+    L.polyline(path, { color: css("--route-halo") || "#fff", weight: 10, opacity: 0.95, interactive: false, className: "better-halo" }).addTo(routeLayer);
+    L.polyline(path, { color: green, weight: 5.5, opacity: 1, interactive: false, lineJoin: "round", className: "better-line" }).addTo(routeLayer);
+    const proj = p => L.Projection.SphericalMercator.project(L.latLng(p));
+    for (let i = 1; i < path.length; i++) {
+      const a = proj(path[i - 1]), b = proj(path[i]);
+      if (a.distanceTo(b) < 1) continue;
+      const deg = Math.atan2(-(b.y - a.y), b.x - a.x) * 180 / Math.PI;   // screen angle; north is up
+      const mid = [(path[i - 1][0] + path[i][0]) / 2, (path[i - 1][1] + path[i][1]) / 2];
+      L.marker(mid, {
+        icon: L.divIcon({ className: "bt-arrow-wrap", html: `<svg class="bt-arrow" viewBox="0 0 24 24" style="transform:rotate(${deg.toFixed(1)}deg)"><circle cx="12" cy="12" r="10"/><path d="M9.5 7 14.5 12 9.5 17"/></svg>`, iconSize: [24, 24], iconAnchor: [12, 12] }),
+        interactive: false, keyboard: false, zIndexOffset: -2000
+      }).addTo(routeLayer);
+    }
+  }
 
   // Names that would cover each other: keep the most important, hide the rest until you zoom in.
   function declutter() {

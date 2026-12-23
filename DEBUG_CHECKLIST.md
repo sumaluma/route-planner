@@ -1,4 +1,4 @@
-# Debug checklist: Install Route Planner v14.9 (Dec 23, 2026)
+# Debug checklist: Install Route Planner v15.0 (Dec 23, 2026)
 
 The same list is built into the app: open the route sheet, scroll to the bottom and tap **Debug checklist** (or Settings, Debug checklist).
 In the app, mark each item Pass, Fail or Skip, add a note, then tap **Copy report** and paste the report to Claude with the changes you want.
@@ -76,8 +76,8 @@ On paper: mark each box `[x]` pass, `[!]` fail (and say what happened), or `[-]`
   Should: Times follow the windows: no stop is shown arriving before its window opens; late stops show Late by …  
   Note: 
 
-- [ ] **Tap Optimize order.**  
-  Should: The order changes only if it saves time or avoids being late; the message has Undo, and Undo puts the old order back.  
+- [ ] **Build a route whose list order isn't the best (or move a stop down). Look at the map and the top of the list.**  
+  Should: A green line with arrows shows the better order on the map, and a Better order card says what it saves and the order to drive. Use this order changes the list (Undo puts it back); Keep mine hides the line. When the order is already best, the list says so.  
   Note: 
 
 - [ ] **Open a stop and move it up or down.**  

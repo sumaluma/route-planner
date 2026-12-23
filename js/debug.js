@@ -25,7 +25,7 @@
     ["check-jobs", "Adding jobs", "After building a route, look for jobs marked Check: on the stop, on its map pin (!) and in the jobs-to-check card at the top.", "Each says what the app isn't sure about (address, pin, window, phone, job type, status, store). Edit job opens the job with those fields marked. Fixing them, Looks right, or Move pin clears the mark, and it comes back if that detail changes."],
 
     ["times", "Route and timing", "Look at the arrival times for each stop.", "Times follow the windows: no stop is shown arriving before its window opens; late stops show Late by …"],
-    ["optimize", "Route and timing", "Tap Optimize order.", "The order changes only if it saves time or avoids being late; the message has Undo, and Undo puts the old order back."],
+    ["optimize", "Route and timing", "Build a route whose list order isn't the best (or move a stop down). Look at the map and the top of the list.", "A green line with arrows shows the better order on the map, and a Better order card says what it saves and the order to drive. Use this order changes the list (Undo puts it back); Keep mine hides the line. When the order is already best, the list says so."],
     ["reorder", "Route and timing", "Open a stop and move it up or down.", "The numbers on the list and the map pins update."],
     ["timing-settings", "Route and timing", "In Settings, change Time at each stop and Start the day at.", "Arrival and finish times update."],
 
